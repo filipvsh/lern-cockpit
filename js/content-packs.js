@@ -23,6 +23,29 @@ const VETEMENTS = [
   ["blanc / blanche", "weiß"], ["rose", "rosa"], ["violet / violette", "lila"], ["marron", "braun"], ["orange", "orange"], ["beige", "beige"]
 ];
 const VET_NAME = "Les vêtements";
+const MUSIQUE = [
+  // la musique et les gens
+  ["la musique", "die Musik"], ["la chanson", "das Lied"], ["le chanteur / la chanteuse", "der Sänger / die Sängerin"], ["le musicien / la musicienne", "der Musiker / die Musikerin"],
+  ["le groupe", "die Band"], ["le / la fan", "der Fan"], ["le public", "das Publikum"], ["l'artiste (m./f.)", "der Künstler / die Künstlerin"],
+  // le concert
+  ["le concert", "das Konzert"], ["le festival", "das Festival"], ["la scène", "die Bühne"], ["la tournée", "die Tournee"], ["le billet", "die Eintrittskarte"], ["applaudir", "klatschen, applaudieren"], ["avoir le trac", "Lampenfieber haben"],
+  // la chanson
+  ["l'album (m.)", "das Album"], ["le tube", "der Hit"], ["les paroles (f.)", "der Liedtext"], ["la mélodie", "die Melodie"], ["le rythme", "der Rhythmus"], ["la voix", "die Stimme"],
+  ["le refrain", "der Refrain"], ["le couplet", "die Strophe"], ["le clip", "das Musikvideo"],
+  // les instruments
+  ["l'instrument (m.)", "das Instrument"], ["la guitare", "die Gitarre"], ["la batterie", "das Schlagzeug"], ["le piano", "das Klavier"], ["le violon", "die Geige"], ["la basse", "der Bass"],
+  ["le micro", "das Mikrofon"], ["le casque", "der Kopfhörer"], ["les écouteurs (m.)", "die Ohrhörer"],
+  // les genres
+  ["le genre musical", "die Musikrichtung"], ["le rap", "der Rap"], ["le rock", "der Rock"], ["la pop", "der Pop"], ["la musique classique", "die klassische Musik"], ["la playlist", "die Playlist"], ["le streaming", "das Streaming"],
+  // les verbes
+  ["écouter de la musique", "Musik hören"], ["chanter", "singen"], ["danser", "tanzen"], ["jouer de la guitare", "Gitarre spielen"], ["jouer du piano", "Klavier spielen"],
+  ["composer", "komponieren"], ["enregistrer", "aufnehmen"], ["sortir un album", "ein Album herausbringen"], ["télécharger", "herunterladen"],
+  // donner son avis
+  ["fort / forte", "laut"], ["doux / douce", "sanft"], ["triste", "traurig"], ["joyeux / joyeuse", "fröhlich"], ["entraînant / entraînante", "mitreißend"],
+  ["mon chanteur préféré", "mein Lieblingssänger"], ["ma chanson préférée", "mein Lieblingslied"], ["ça me plaît", "das gefällt mir"], ["j'adore", "ich liebe (es)"], ["je déteste", "ich hasse (es)"],
+  ["ça me donne envie de danser", "das macht mir Lust zu tanzen"], ["la chanson parle de …", "das Lied handelt von …"]
+];
+const MUS_NAME = "La musique";
 
 const upcomingExam = re => upcomingKL().filter(k => !isVocabTest(k) && re.test(k.fach)).sort((a, b) => a.datum < b.datum ? -1 : 1)[0] || null;
 async function ensureTopic(k, title) {
@@ -62,6 +85,16 @@ const PACKS = [
     const v = cardsOf(col.id).find(x => x.begriff === "préférer" && x.bedeutung !== "vorziehen");
     if (v) await dbPatch("vokabeln", v.id, { bedeutung: "vorziehen" });
     return true;
+  } },
+  { id: "musique-fr", label: "Vokabeln „La musique“", run: async () => {
+    let col = ES.collections.find(c => c.name.toLowerCase() === MUS_NAME.toLowerCase());
+    if (!col) col = (await dbInsert("vocab_collections", { name: MUS_NAME, source_language: "fr", target_language: "de", subject_id: subjectId("Französisch"), description: "Thema Musik (Dez. 2026)" })).row;
+    const have = new Set(cardsOf(col.id).map(v => Engine.normalize(v.begriff)));
+    const rows = MUSIQUE.filter(([b]) => !have.has(Engine.normalize(b))).map(([b, m]) => ({ begriff: b, bedeutung: m, sprache: col.name, collection_id: col.id, source_language: "fr", target_language: "de", subject_id: col.subject_id || null, level: 0, next: todayISO(), alternatives: [] }));
+    if (rows.length) { const r = await Api.insert("vokabeln", rows); (Array.isArray(r) && r.length ? r : rows).forEach(x => STATE.vo.push(normVO(x))); }
+    const k = upcomingExam(/^Französisch$/);
+    if (k && !(k.vokabel_lektionen || []).some(x => String(x).toLowerCase() === MUS_NAME.toLowerCase())) await saveKL(k, { vokabel_lektionen: (k.vokabel_lektionen || []).concat([MUS_NAME]) });
+    return rows.length + " Vokabeln";
   } },
   { id: "fahrschule-weg", label: "Fahrschule archiviert", run: async () => {
     // Fahrschule wird nicht mehr gebraucht: Sammlungen ins Archiv (Lernstand bleibt, nichts gelöscht)
