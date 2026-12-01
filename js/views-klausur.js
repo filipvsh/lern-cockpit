@@ -115,7 +115,7 @@ function kmTiles(k) {
   const co = typeof kursOfFach === "function" ? kursOfFach(k.fach) : null;
   if (co) { const crash = T("kurs-crash:" + co.id, "🚀", "Crashkurs", "alles in ca. 2 Std.: Input → Abfrage"), kurs = T("kurs:" + co.id, "📚", "Lernkurs", co.chapters.length + " Kapitel: Erklärung, " + (co.terms ? "Skizzen, Fachbegriffe" : "Graphen") + ", Üben");
     out.push(...(daysUntil(k.datum) <= 2 ? [crash, kurs] : [kurs, crash]));
-    if (co.terms) out.push(T("kurs-terms:" + co.id, "🔤", "Fachbegriffe", co.chapters.reduce((a, ch) => a + (ch.terms || []).length, 0) + " Begriffe · eintippen"));
+    if (co.terms) out.push(T("kurs-terms:" + co.id, "🔤", co.termLabel || "Fachbegriffe", co.chapters.reduce((a, ch) => a + (ch.terms || []).length, 0) + " Begriffe · eintippen"));
     out.push(T("kurs-sheet:" + co.id, "📋", "Merkblatt", co.terms ? "alles Wichtige auf einer Seite" : "alle Formeln & Diagramme"), T("kurs-test:" + co.id, "📝", "Probe-Klausur", "mit Note")); }
   if (k.fach === "Französisch") out.push(T("drill", "👢", "Grammatik-Drill", "acheter, mettre, ce/cet …"), T("tab:grammatik", "📘", "Grammatik", "kurz erklärt"), T("tab:schreiben", "✍️", "Schreiben", "Texte mit Feedback"));
   if (words.length >= 4) out.push(T("lesson", "🦉", "Lektion", "wie Duolingo"));

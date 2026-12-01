@@ -674,20 +674,36 @@ test("Physik-Lernkurs: Kapitel passen zu den Übungen, Diagramme sauber, Videos,
   { const [lo, hi, st] = PK.axis(0, 23, 4); assert.ok(lo <= 0 && hi >= 23 && st > 0); }
 });
 
-test("Erdkunde-Lernkurs Naturrisiken: Fachbegriffe eintippen, Generatoren, Plan, Videos", () => {
+test("Erdkunde-Lernkurs Endogene Kräfte: Fachbegriffe eintippen, Generatoren, Plan, Videos", () => {
   const EK = require("../js/erdkunde.js");
-  assert.ok(EK.wordOk(["Hypozentrum", "Erdbebenherd"], "hypozentrm"), "ein Tippfehler ok");
-  assert.ok(EK.wordOk(["P-Welle", "Primärwelle"], "primaerwelle") && EK.wordOk(["Subduktion"], " SUBDUKTION "));
-  assert.ok(!EK.wordOk(["Lava"], "Lama"), "kurze Wörter exakt"); assert.ok(!EK.wordOk(["Magma"], ""));
+  assert.ok(EK.wordOk(["Asthenosphäre"], "astenosphaere"), "ein Tippfehler ok");
+  assert.ok(EK.wordOk(["Slab Pull", "Plattenzug"], "slab-pull") && EK.wordOk(["Subduktion"], " SUBDUKTION "));
+  assert.ok(!EK.wordOk(["Magma"], "Mama"), "kurze Wörter exakt"); assert.ok(!EK.wordOk(["Magma"], ""));
+  assert.deepEqual(EK.CH.map(c => c.id), ["lok", "drift", "kraefte", "grenzen", "himalaya", "klausur"], "passend zum Unterricht");
   let seed = 11; const rng = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
   const keys = new Set(EK.CH.flatMap(c => c.keys).concat(EK.EXAM.flat(), EK.BLITZ));
   keys.forEach(k => { assert.ok(MKK.GEN[k], k); for (let i = 0; i < 30; i++) { const t = MKK.make(k, i % 3, rng, []);
     const g = t.kind === "chip" ? t.answer : t.kind === "word" ? t.answer[0] : String(t.answer).replace(".", ",");
     assert.ok(MKK.check(t, g), k + " richtig erkannt"); if (t.kind === "chip") assert.equal(new Set(t.opts).size, t.opts.length, k + " keine doppelten Optionen"); } });
-  const w = MKK.make("ek:beg_beben", 0, rng, []); assert.equal(w.kind, "word"); assert.ok(/beginnt mit/.test(w.ask), "Leicht: Anfangsbuchstabe als Hilfe");
+  const w = MKK.make("ek:beg_kraefte", 0, rng, []); assert.equal(w.kind, "word"); assert.ok(/beginnt mit/.test(w.ask), "Leicht: Anfangsbuchstabe als Hilfe");
   assert.equal(MKK.answerText(w), w.answer[0]);
-  assert.ok(EK.CH.every(c => c.terms.length >= 8 && c.vids.length >= 2 && c.vids.every(v => /^[\w-]{11}$/.test(v.id)) && c.pit.length >= 2));
-  assert.equal(EK.PLAN[EK.PLAN.length - 1].d, "2026-12-16"); assert.ok(EK.PLAN[0].d <= "2026-11-23", "Start früh");
+  const hima = EK.CH.find(c => c.id === "himalaya"); assert.ok(JSON.stringify(hima).includes("50 Mio") && JSON.stringify(hima).includes("5 cm"), "Zahlen aus dem Arbeitsblatt");
+  assert.ok(EK.CH.every(c => c.terms.length >= 7 && c.vids.length >= 1 && c.vids.every(v => /^[\w-]{11}$/.test(v.id)) && c.pit.length >= 2));
+  assert.equal(EK.PLAN[EK.PLAN.length - 1].d, "2026-12-16"); assert.ok(EK.PLAN[0].d <= "2026-12-02", "Start früh");
   assert.ok(EK.PLAN.every(d => d.tasks.every(t => !t.ch && !t.unit || EK.CH.some(c => c.id === (t.ch || t.unit)))));
   Object.values(EK.svgs).forEach(s => assert.ok(s.startsWith("<svg") && !/NaN|undefined/.test(s)));
+});
+
+test("Englisch-Kurs Text analysis: Vokabeln eintippen, Stilmittel, Linking words, Plan", () => {
+  const EN = require("../js/englisch.js");
+  let seed = 3; const rng = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+  const keys = new Set(EN.CH.flatMap(c => c.keys).concat(EN.EXAM.flat(), EN.BLITZ));
+  keys.forEach(k => { assert.ok(MKK.GEN[k], k); for (let i = 0; i < 30; i++) { const t = MKK.make(k, i % 3, rng, []);
+    const g = t.kind === "chip" ? t.answer : t.kind === "word" ? t.answer[0] : String(t.answer);
+    assert.ok(MKK.check(t, g), k); if (t.kind === "chip") assert.equal(new Set(t.opts).size, t.opts.length, k); } });
+  const v = MKK.make("en:beg_topic", 1, rng, []); assert.equal(v.kind, "word"); assert.ok(/Englisch/.test(v.prompt), "deutsch → englisch eintippen");
+  assert.ok(MKK.check({ kind: "word", answer: ["planned obsolescence", "designed obsolescence"] }, "Planned Obsolescense"), "ein Tippfehler bei langen Wörtern");
+  assert.ok(JSON.stringify(EN.CH[0]).includes("Afua Hirsch") && JSON.stringify(EN.CH[0]).includes("2–5 cedis"), "Fakten aus dem Text");
+  assert.equal(EN.PLAN[EN.PLAN.length - 1].d, "2026-12-10");
+  assert.ok(EN.CH.every(c => c.vids.every(x => /^[\w-]{11}$/.test(x.id))));
 });

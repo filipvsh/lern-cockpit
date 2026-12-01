@@ -23,6 +23,7 @@ async function open(backend, o = {}) {
   page.on("console", m => { if (m.type() === "error" && !/Failed to load resource|ERR_INTERNET_DISCONNECTED|ERR_FAILED/.test(m.text())) errors.push("console: " + m.text()); });
   page.on("dialog", d => d.accept());
   await page.route("**/*", r => backend.handle(r));
+  if (o.now) await page.clock.setSystemTime(new Date(o.now));   // feste Uhrzeit für Szenarien mit festen Terminen
   await page.goto(APP + (o.hash || "#/dashboard"));
   return { ctx, page };
 }
@@ -777,14 +778,17 @@ await scenario("Inhalts-Pakete: Kleidung-Vokabeln, Englisch archiviert, leichte 
   b.db.klausuren = b.db.klausuren.filter(k => k.fach !== "Englisch");   // Englisch-Klausur vorbei
   b.db.klausuren.push({ id: "11111111-aaaa-4aaa-8aaa-0000000000m1", fach: "Mathe", thema: "Graphen, lineare Funktionen", datum: day(9), themen: [{ id: "a", text: "Grafen", done: false }, { id: "b", text: "linear", done: false }], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: [], topics_migrated: false });
   b.db.klausuren.push({ id: "11111111-aaaa-4aaa-8aaa-0000000000f1", fach: "Französisch", thema: "Klausur Nr. 1", datum: day(12), themen: [], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: [], topics_migrated: true });
-  const { ctx, page } = await open(b); await login(page);
-  await page.waitForFunction(() => Object.keys(setting("packs_done", {}) || {}).length === 12 && !PACKS_RUNNING, null, { timeout: 15000 });
+  const { ctx, page } = await open(b, { now: "2026-11-19T08:00:00" }); await login(page);
+  await page.waitForFunction(() => Object.keys(setting("packs_done", {}) || {}).length === 13 && !PACKS_RUNNING, null, { timeout: 15000 });
   await page.evaluate(() => Api.idle());
   const vet = b.db.vocab_collections.find(c => c.name === "Les vêtements");
   assert.ok(vet && vet.source_language === "fr", "Sammlung angelegt");
   const n = b.db.vokabeln.filter(v => v.collection_id === vet.id).length;
   assert.equal(n, await page.evaluate(() => VETEMENTS.length), "alle Wörter der Mindmap");
   assert.ok(n >= 50);
+  const mus = b.db.vocab_collections.find(c => c.name === "La musique"); assert.ok(mus && mus.source_language === "fr", "Musik-Sammlung angelegt");
+  assert.equal(b.db.vokabeln.filter(v => v.collection_id === mus.id).length, await page.evaluate(() => MUSIQUE.length), "alle Musik-Vokabeln");
+  assert.ok(b.db.klausuren.find(k => k.fach === "Französisch").vokabel_lektionen.includes("La musique"), "für die Französisch-Klausur");
   const unit = b.db.vocab_collections.find(c => c.name === "Unit 1");
   assert.ok(await page.evaluate(id => isArchived(id), unit.id), "Englisch archiviert");
   const bj = b.db.vokabeln.find(v => v.begriff === "bonjour");
@@ -1441,7 +1445,7 @@ await scenario("Klausuren in mündlichen Fächern (Chemie, SoWi) werden ausgeble
   b.db.klausuren.push({ id: "11111111-aaaa-4aaa-8aaa-0000000000c2", fach: "Chemie", thema: "Klausur Nr. 2 (CH-GK2)", datum: "2027-11-20", themen: [], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: [], topics_migrated: true });
   b.db.klausuren.push({ id: "11111111-aaaa-4aaa-8aaa-0000000000s2", fach: "SoWi", thema: "Klausur Nr. 2 (SW-GK1)", datum: "2027-12-02", themen: [], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: [], topics_migrated: true });
   b.db.klausuren.push({ id: "11111111-aaaa-4aaa-8aaa-0000000000p2", fach: "Physik", thema: "Klausur Nr. 2 (PH-GK2)", datum: "2026-11-23", themen: [], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: [], topics_migrated: true });
-  const { ctx, page } = await open(b, { viewport: { width: 390, height: 844 } }); await login(page);
+  const { ctx, page } = await open(b, { viewport: { width: 390, height: 844 }, now: "2026-11-19T08:00:00" }); await login(page);
   const up = await page.evaluate(() => upcomingKL().map(k => k.fach));
   assert.ok(up.includes("Physik"), "Physik (schriftlich) bleibt"); assert.ok(!up.includes("Chemie") && !up.includes("SoWi"), "Chemie/SoWi weg: " + up);
   assert.equal(await page.$('.dsh-ex[href="#/klausur/11111111-aaaa-4aaa-8aaa-0000000000c2"]'), null);
@@ -1508,7 +1512,7 @@ await scenario("Physik-Lernplan: Checkliste Kinematik + Plan bis zur Klausur, Ü
   const b = new MockBackend({ packs: true }); const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
   const PK = "11111111-aaaa-4aaa-8aaa-0000000000p9";
   b.db.klausuren.push({ id: PK, fach: "Physik", thema: "Klausur (PH-GK2, Huba)", nr: 2, datum: day(5), themen: [], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: [], topics_migrated: true });
-  const { ctx, page } = await open(b, { viewport: { width: 390, height: 844 } }); await login(page);
+  const { ctx, page } = await open(b, { viewport: { width: 390, height: 844 }, now: "2026-11-19T08:00:00" }); await login(page);
   await page.waitForFunction(() => (setting("packs_done", {}) || {})["physik-kinematik-1"] && !PACKS_RUNNING, null, { timeout: 15000 });
   await page.evaluate(() => Api.idle());
   const c = b.db.einstellungen.find(x => x.key === "checklisten").value[PK]; assert.equal(c.items.length, 19); assert.equal(c.plan.length, 6);
@@ -1560,30 +1564,37 @@ await scenario("Physik-Lernplan: Checkliste Kinematik + Plan bis zur Klausur, Ü
   await ctx.close();
 });
 
-await scenario("Erdkunde-Lernkurs Naturrisiken: Kacheln, Lernplan, Kapitel mit Skizzen, Fachbegriffe eintippen, Probe-Klausur", async () => {
+await scenario("Erdkunde + Englisch: Lernkurse passend zum Unterricht, Fachbegriffe/Vokabeln eintippen, Probe-Klausur", async () => {
   const b = new MockBackend({ packs: true });
   const { ctx, page } = await open(b, { viewport: { width: 1280, height: 860 } }); await login(page);
-  await page.waitForFunction(() => typeof upcomingKL === "function" && upcomingKL().some(k => k.fach === "Erdkunde"), null, { timeout: 15000 }); const ek = await page.evaluate(() => upcomingKL().find(k => k.fach === "Erdkunde").id);
+  await page.waitForFunction(() => typeof upcomingKL === "function" && upcomingKL().some(k => k.fach === "Erdkunde"), null, { timeout: 15000 });
+  const ek = await page.evaluate(() => upcomingKL().find(k => k.fach === "Erdkunde").id);
   await go(page, "#/klausur/" + ek); await page.waitForSelector('.km-tile[data-kmgo="kurs:erdkunde"]');
   assert.ok(await page.$('.km-tile[data-kmgo="kurs-terms:erdkunde"]'), "Kachel Fachbegriffe"); assert.ok(/Lernplan/.test(await page.textContent(".km-now")), "Empfehlung aus dem Lernplan");
   await page.click('.km-tile[data-kmgo="kurs:erdkunde"]'); await page.waitForSelector(".ku-path"); assert.equal(await page.$$eval(".ku-ch", x => x.length), 6);
+  assert.ok((await page.textContent(".ku-path")).includes("Himalaya") && !(await page.textContent(".ku-path")).includes("Vulkanismus"), "Endogene Kräfte statt Naturrisiken");
   assert.ok(await page.$(".ku-today .ku-tgo"), "Lernplan mit Sprung-Knöpfen");
-  await go(page, "#/kurs/erdkunde?k=grenzen"); await page.waitForSelector(".ku-terms"); assert.ok(await page.$("svg.eks"), "Skizze"); assert.ok((await page.textContent(".ku-terms")).includes("Subduktion"));
-  await go(page, "#/kurs/erdkunde?k=beben"); await page.waitForSelector(".ku-lab-v"); const v0 = await page.textContent(".ku-lab-v");
-  await page.$eval('[data-labk="b"]', x => { x.value = "7"; x.dispatchEvent(new Event("input")); }); assert.ok((await page.textContent(".ku-lab-v")).includes("10-mal") && v0 !== await page.textContent(".ku-lab-v"), "Magnituden-Rechner");
+  await go(page, "#/kurs/erdkunde?k=himalaya"); await page.waitForSelector(".ku-terms"); assert.ok(await page.$$eval("svg.eks", x => x.length) >= 2, "Skizze + Fließdiagramm"); assert.ok((await page.textContent(".ku-terms")).includes("Krustenverdickung"));
   // Fachbegriffe eintippen
   await go(page, "#/kurs/erdkunde?k=begriffe"); await page.waitForSelector('[data-mkstart="ku:erdkunde:begriffe"]'); await page.click('[data-mkstart="ku:erdkunde:begriffe"]'); await page.waitForSelector(".mk-word");
   const it = await page.evaluate(() => MKR.items[MKR.i]); assert.equal(it.kind, "word");
-  await page.fill(".mk-word", it.answer[0].toLowerCase()); await page.click("#mk_check"); await page.waitForSelector(".les-foot.good, .les-foot.ok, .les-foot:not(.bad)");
+  await page.fill(".mk-word", it.answer[0].toLowerCase()); await page.click("#mk_check"); await page.waitForTimeout(400);
   assert.equal(await page.evaluate(() => MKR.right), 1, "klein geschrieben zählt");
   await page.evaluate(() => { MKR = null; });
-  // Crashkurs-Einheit und Probe-Klausur
-  assert.equal(await page.evaluate(() => mkUnit("crash:erdkunde:vulkane").back), "#/kurs/erdkunde?k=crash");
+  assert.equal(await page.evaluate(() => mkUnit("crash:erdkunde:himalaya").back), "#/kurs/erdkunde?k=crash");
   await go(page, "#/mathe/test?f=ek"); await page.waitForSelector("#mkt_start"); assert.ok((await page.textContent("h1")).includes("Erdkunde")); await page.click("#mkt_start"); await page.waitForSelector(".mk-q");
   assert.ok(await page.evaluate(() => MKT.items.length >= 12 && MKT.items.every(x => x.key.startsWith("ek:"))));
   await page.evaluate(() => { MKT = null; });
-  await go(page, "#/kurs/erdkunde?k=merkblatt"); await page.waitForSelector(".ku-az"); assert.ok(await page.$$eval(".ku-az div", x => x.length) >= 60, "Fachbegriffe A–Z");
-  await shot(page, "ek-01-merkblatt"); await ctx.close();
+  await go(page, "#/kurs/erdkunde?k=merkblatt"); await page.waitForSelector(".ku-az"); assert.ok(await page.$$eval(".ku-az div", x => x.length) >= 45, "Fachbegriffe A–Z");
+  await shot(page, "ek-01-merkblatt");
+  // Englisch: Kurs zur Textanalyse
+  await go(page, "#/kurs/englisch"); await page.waitForSelector(".ku-path"); assert.equal(await page.$$eval(".ku-ch", x => x.length), 5);
+  assert.ok((await page.textContent(".ku-tools")).includes("Vokabeln"), "Englisch: Vokabeln statt Fachbegriffe");
+  await go(page, "#/kurs/englisch?k=ana"); await page.waitForSelector(".ku-sec"); assert.ok((await page.textContent(".ku-main")).includes("foul-smelling smoke"), "Beispiele aus dem Text");
+  await page.click('.ku-side [data-mkstart="ku:englisch:ana"]'); await page.waitForSelector(".mk-q"); assert.ok(await page.evaluate(() => MKR.items.every(x => x.key.startsWith("en:"))));
+  await page.evaluate(() => { MKR = null; });
+  await go(page, "#/mathe/test?f=en"); await page.waitForSelector("#mkt_start"); assert.ok((await page.textContent("h1")).includes("Englisch"));
+  await ctx.close();
 });
 
 await browser.close();

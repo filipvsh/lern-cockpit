@@ -15,10 +15,13 @@ const LERNKURSE = () => {
   if (typeof PK !== "undefined") { if (typeof PHYS !== "undefined" && !PK.COURSE.topics) Object.assign(PK.COURSE, { topics: PHYS.TOPICS, plan: PHYS.PLAN, items: PHYS.ITEMS, examKeys: PHYS.EXAM, blitzKeys: PHYS.BLITZ, qf: "ph", testsKey: "physik_tests", blitzRec: "lc_ph_blitz",
     examDesc: "13 Aufgaben quer durch die Kinematik (Einheiten, Gesetze, Diagramme, Anhalteweg, Einholen, s ~ t²)", blitzDesc: "Einheiten, Formeln, Diagramme.", crSheet: { grund: [0], gleich: [1], besch: [2], diag: [3], anhalt: [4], treff: [5], exp: [6, 7] } }); out.push(PK.COURSE); }
   if (typeof EK !== "undefined") { if (!EK.COURSE.unit) Object.assign(EK.COURSE, { exam: "#/mathe/test?f=ek", blitz: "#/mathe/blitz?f=ek", unit: id => "ku:erdkunde:" + id, all: "ku:erdkunde:all", termKey: id => "ek:beg_" + id }); out.push(EK.COURSE); }
+  if (typeof EN !== "undefined") { if (!EN.COURSE.unit) Object.assign(EN.COURSE, { exam: "#/mathe/test?f=en", blitz: "#/mathe/blitz?f=en", unit: id => "ku:englisch:" + id, all: "ku:englisch:all", termKey: id => "en:beg_" + id }); out.push(EN.COURSE); }
   return out;
 };
 /** Kurs zu einem Fach (für Klausur-Seite, Fehlerheft) */
 const kursOfFach = f => LERNKURSE().find(c => c.fach === f);
+/** „Fachbegriffe“ bzw. „Vokabeln“ (Englisch) */
+const kuTL = c => c.termLabel || "Fachbegriffe";
 /** Übungs-Schlüssel eines Kapitels */
 const chKeys = (c, ch) => ch.keys || ((c.topics || []).find(t => t.id === ch.id) || { keys: [] }).keys;
 const kursById = id => LERNKURSE().find(c => c.id === id);
@@ -56,11 +59,11 @@ function kuHome(c) {
   const cr = crState(c); const crDone = c.chapters.filter(ch => cr[ch.id]).length;
   const crash = '<a class="card ku-crash-card" href="#/kurs/' + c.id + '?k=crash"><span class="ku-cc-ic">🚀</span><div><b>Crashkurs – alles an einem Abend (ca. 2 Std.)</b><span class="t-sub">' + (crDone ? crDone + ' von ' + c.chapters.length + ' Blöcken geschafft – weitermachen' : '' + c.chapters.length + ' Blöcke: kurz Input, dann sofort abgefragt. Am Ende Probe-Klausur.') + '</span>' + progBar(Math.round(crDone / c.chapters.length * 100), crDone === c.chapters.length ? "g" : "") + '</div><span class="chev">' + ICO.chev + '</span></a>';
   const tools = '<div class="ku-tools">' +
-    '<a class="ku-tool" href="#/kurs/' + c.id + '?k=merkblatt"><span>📋</span><b>Merkblatt</b><small>' + (c.terms ? 'alles Wichtige + Fachbegriffe' : 'alle Formeln & Diagramme') + ' · druckbar</small></a>' +
+    '<a class="ku-tool" href="#/kurs/' + c.id + '?k=merkblatt"><span>📋</span><b>Merkblatt</b><small>' + (c.terms ? 'alles Wichtige + ' + kuTL(c) : 'alle Formeln & Diagramme') + ' · druckbar</small></a>' +
     '<a class="ku-tool" href="#/kurs/' + c.id + '?k=videos"><span>🎬</span><b>Videos</b><small>' + vs + ' von ' + vids.length + ' gesehen</small></a>' +
     '<a class="ku-tool" href="' + c.exam + '"><span>📝</span><b>Probe-Klausur</b><small>ohne Hilfe, mit Note' + (last ? ' · zuletzt ' + esc(last.note) : '') + '</small></a>' +
     '<a class="ku-tool" href="' + c.blitz + '"><span>⚡</span><b>Blitz</b><small>60 Sekunden</small></a>' +
-    (c.terms ? '<a class="ku-tool" href="#/kurs/' + c.id + '?k=begriffe"><span>🔤</span><b>Fachbegriffe</b><small>' + c.chapters.reduce((a, ch) => a + (ch.terms || []).length, 0) + ' Begriffe · lernen & eintippen</small></a>' : '') +
+    (c.terms ? '<a class="ku-tool" href="#/kurs/' + c.id + '?k=begriffe"><span>🔤</span><b>' + kuTL(c) + '</b><small>' + c.chapters.reduce((a, ch) => a + (ch.terms || []).length, 0) + ' Begriffe · lernen & eintippen</small></a>' : '') +
     (ex && c.items ? '<a class="ku-tool" href="#/klausur/' + esc(ex.id) + '?tab=checkliste"><span>✅</span><b>Checkliste</b><small>Lehrer-Liste + Probeklausur-Lösungen</small></a>' : '') +
     (typeof fehlerOf === "function" && fehlerOf(c.fach).length ? '<a class="ku-tool" href="#/fehler?fach=' + encodeURIComponent(c.fach) + '"><span>📕</span><b>Fehlerheft</b><small>' + fehlerOf(c.fach).length + ' Fehler üben</small></a>' : '') + '</div>';
   const path = '<h2 class="fa-sec">Kapitel</h2><div class="ku-path">' + c.chapters.map((ch, i) => { const r = !!rd[c.id + ":" + ch.id], p = ps[i], done = r && p >= MK_DONE;
@@ -76,13 +79,13 @@ function kuSection(s, i) {
   let h = '<section class="card ku-sec"><h2><span class="ku-sn">' + (i + 1) + '</span>' + esc(s.h) + '</h2>';
   if (s.t) h += '<p>' + kuMd(s.t) + '</p>';
   if (s.f) h += '<div class="ck-f ku-f">' + kuMd(s.f) + '</div>';
-  if (s.tbl) h += '<div class="ku-tw"><table class="ku-tbl"><tr>' + s.tbl[0].map(x => '<th>' + esc(x) + '</th>').join("") + '</tr>' + s.tbl.slice(1).map(r => '<tr>' + r.map((x, j) => j ? '<td>' + esc(x) + '</td>' : '<th>' + esc(x) + '</th>').join("") + '</tr>').join("") + '</table></div>';
+  if (s.tbl) h += '<div class="ku-tw"><table class="ku-tbl"><tr>' + s.tbl[0].map(x => '<th>' + kuMd(x) + '</th>').join("") + '</tr>' + s.tbl.slice(1).map(r => '<tr>' + r.map((x, j) => j ? '<td>' + kuMd(x) + '</td>' : '<th>' + kuMd(x) + '</th>').join("") + '</tr>').join("") + '</table></div>';
   if (s.matrix && typeof PK !== "undefined") h += PK.matrix();
   if (s.svg) h += '<div class="ku-fig ku-ill">' + s.svg + '</div>';
   if (s.fig) h += '<div class="ku-fig">' + PK.svg(s.fig) + '</div>';
   if (s.figs) h += '<div class="ku-figs">' + s.figs.map(f => '<div class="ku-fig">' + PK.svg(f) + '</div>').join("") + '</div>';
   if (s.lab) h += '<div class="ku-lab" data-lab=\'' + JSON.stringify(s.lab) + '\'></div>';
-  if (s.ex) h += '<div class="ku-ex"><div class="ku-exh">✏️ Beispiel – rechne erst selbst auf Papier, dann Schritt für Schritt aufdecken</div><div class="ku-exq">' + kuMd(s.ex.q) + '</div><ol class="ku-steps">' + s.ex.steps.map(x => '<li hidden>' + kuMd(x) + '</li>').join("") + '</ol><div class="ku-exa" hidden>Ergebnis: <b>' + kuMd(s.ex.a) + '</b></div><div class="ku-exb"><button class="btn sm primary" data-kustep>Nächster Schritt</button><button class="btn sm" data-kuall>Ganze Lösung</button></div></div>';
+  if (s.ex) h += '<div class="ku-ex"><div class="ku-exh">✏️ Beispiel – erst selbst auf Papier lösen, dann Schritt für Schritt aufdecken</div><div class="ku-exq">' + kuMd(s.ex.q) + '</div><ol class="ku-steps">' + s.ex.steps.map(x => '<li hidden>' + kuMd(x) + '</li>').join("") + '</ol><div class="ku-exa" hidden>Ergebnis: <b>' + kuMd(s.ex.a) + '</b></div><div class="ku-exb"><button class="btn sm primary" data-kustep>Nächster Schritt</button><button class="btn sm" data-kuall>Ganze Lösung</button></div></div>';
   if (s.tip) h += '<div class="ku-tip">💡 ' + kuMd(s.tip) + '</div>';
   return h + '</section>';
 }
@@ -100,7 +103,7 @@ function kuChapter(c, ch) {
   const nav = '<div class="ck-nav">' + (prev ? '<a class="btn" href="#/kurs/' + c.id + '?k=' + prev.id + '">← ' + esc(prev.short) + '</a>' : '<span></span>') + (next ? '<a class="btn" href="#/kurs/' + c.id + '?k=' + next.id + '">' + esc(next.short) + ' →</a>' : '<a class="btn" href="' + c.exam + '">📝 Probe-Klausur →</a>') + '</div>';
   return '<a class="backlink" href="#/kurs/' + c.id + '">' + ICO.back + 'Lernkurs ' + esc(c.title) + '</a>' +
     '<div class="ku-chhead"><div class="eyebrow">Kapitel ' + (i + 1) + ' von ' + c.chapters.length + '</div><h1 class="t-large">' + ch.ico + ' ' + esc(ch.title) + '</h1><div class="ku-goal">🎯 ' + esc(ch.goal) + '</div>' +
-    '<div class="ku-toc">' + ch.sec.map((s, j) => '<a href="#" data-kutoc="' + j + '">' + (j + 1) + '. ' + esc(s.h.replace(/^🔬 /, "")) + '</a>').join("") + (ch.terms ? '<a href="#" data-kutoc="terms">🔤 Fachbegriffe</a>' : '') + '<a href="#/kurs/' + c.id + '?k=merkblatt">📋 Merkblatt</a></div><button class="btn primary ku-mob" data-mkstart="' + c.unit(ch.id) + '">' + ICO.play + 'Direkt üben (' + p + ' % geübt)</button></div>' +
+    '<div class="ku-toc">' + ch.sec.map((s, j) => '<a href="#" data-kutoc="' + j + '">' + (j + 1) + '. ' + esc(s.h.replace(/^🔬 /, "")) + '</a>').join("") + (ch.terms ? '<a href="#" data-kutoc="terms">🔤 ' + kuTL(c) + '</a>' : '') + '<a href="#/kurs/' + c.id + '?k=merkblatt">📋 Merkblatt</a></div><button class="btn primary ku-mob" data-mkstart="' + c.unit(ch.id) + '">' + ICO.play + 'Direkt üben (' + p + ' % geübt)</button></div>' +
     '<div class="ku-grid"><div class="ku-main">' + ch.sec.map(kuSection).join("") + kuTermSec(c, ch) + pit + heft + doneBox + nav + '</div><aside class="ku-side">' + practice + vids + ck + '</aside></div>';
 }
 
@@ -134,7 +137,7 @@ function kuSheet(c) {
     (c.matrix ? '<section class="card ku-sec"><h2>Die drei Bewegungsarten</h2>' + c.matrix() + '</section>' : '') +
     (c.sheetFigs ? '<section class="card ku-sec"><h2>Die wichtigsten Skizzen</h2><div class="ku-sfigs">' + c.sheetFigs.map(x => '<div class="ku-fig ku-ill">' + x + '</div>').join("") + '</div></section>' : '') +
     '<div class="ku-sheet">' + c.sheet.map(b => '<section class="card ku-sb"><h2>' + esc(b.h) + '</h2><table class="ku-st">' + b.rows.map(r => '<tr><th>' + esc(r[0]) + '</th><td>' + esc(r[1]) + '</td></tr>').join("") + '</table></section>').join("") + '</div>' +
-    (c.terms ? '<section class="card ku-sec"><h2>🔤 Fachbegriffe A–Z</h2><div class="ku-az">' + c.chapters.flatMap(ch => ch.terms || []).slice().sort((x, y) => x[0].localeCompare(y[0], "de")).map(t => '<div><b>' + esc(t[0]) + '</b> – ' + esc(t[1]) + '</div>').join("") + '</div></section>' : '') +
+    (c.terms ? '<section class="card ku-sec"><h2>🔤 ' + kuTL(c) + ' A–Z</h2><div class="ku-az">' + c.chapters.flatMap(ch => ch.terms || []).slice().sort((x, y) => x[0].localeCompare(y[0], "de")).map(t => '<div><b>' + esc(t[0]) + '</b> – ' + esc(t[1]) + '</div>').join("") + '</div></section>' : '') +
     '<section class="card ku-sec"><h2>Typische Fehler – vorher abhaken</h2><ul class="ku-pitall">' + c.chapters.flatMap(ch => ch.pit).map(x => '<li>' + kuMd(x) + '</li>').join("") + '</ul></section>';
 }
 /* ---------- Videos ---------- */
@@ -194,15 +197,15 @@ function kuTask(c, t) {
 /* ---------- Fachbegriffe ---------- */
 function kuTermSec(c, ch) {
   if (!ch.terms) return "";
-  return '<section class="card ku-sec ku-terms"><h2>🔤 Fachbegriffe – die musst du können</h2><p class="t-sub">In der Klausur bringen Fachbegriffe Punkte. Lies sie einmal laut, dann übe sie: Du bekommst die Erklärung und tippst den Begriff ein.</p>' +
+  return '<section class="card ku-sec ku-terms"><h2>🔤 ' + kuTL(c) + ' – die musst du können</h2><p class="t-sub">In der Klausur bringen ' + kuTL(c) + ' Punkte. Lies sie einmal laut, dann übe sie: Du bekommst die Erklärung und tippst den Begriff ein.</p>' +
     '<div class="ku-tw"><table class="ku-tbl ku-gl">' + ch.terms.map(t => '<tr><th>' + esc(t[0]) + '</th><td>' + esc(t[1]) + '</td></tr>').join("") + '</table></div>' +
-    '<button class="btn primary" data-mkstart="ku:' + c.id + ':beg-' + ch.id + '">🔤 Fachbegriffe üben (eintippen)</button></section>';
+    '<button class="btn primary" data-mkstart="ku:' + c.id + ':beg-' + ch.id + '">🔤 ' + kuTL(c) + ' üben (eintippen)</button></section>';
 }
 function kuTerms(c) {
   const all = c.chapters.flatMap(ch => (ch.terms || []).map(t => [t[0], t[1], ch]));
   const p = MK.progressKeys(c.chapters.map(ch => c.termKey(ch.id)), mkStats());
-  return '<a class="backlink" href="#/kurs/' + c.id + '">' + ICO.back + 'Lernkurs ' + esc(c.title) + '</a>' + pageHead("🔤 Fachbegriffe: " + c.title, { sub: all.length + " Begriffe · " + p + " % sicher · Erklärung lesen → Begriff eintippen. Groß/klein und Umlaute sind egal, ein kleiner Tippfehler wird verziehen." }) +
-    '<button class="btn primary lg wide dr-go" data-mkstart="ku:' + c.id + ':begriffe">' + ICO.play + 'Fachbegriffe-Trainer: 10 Begriffe abfragen</button>' + modeSeg("ma") + '<p class="t-sub" style="margin:-6px 0 14px">Leicht = mit Anfangsbuchstabe und Länge als Hilfe.</p>' +
+  return '<a class="backlink" href="#/kurs/' + c.id + '">' + ICO.back + 'Lernkurs ' + esc(c.title) + '</a>' + pageHead("🔤 " + kuTL(c) + ": " + c.title, { sub: all.length + " Begriffe · " + p + " % sicher · Erklärung lesen → Begriff eintippen. Groß/klein und Umlaute sind egal, ein kleiner Tippfehler wird verziehen." }) +
+    '<button class="btn primary lg wide dr-go" data-mkstart="ku:' + c.id + ':begriffe">' + ICO.play + '' + kuTL(c) + '-Trainer: 10 abfragen</button>' + modeSeg("ma") + '<p class="t-sub" style="margin:-6px 0 14px">Leicht = mit Anfangsbuchstabe und Länge als Hilfe.</p>' +
     c.chapters.filter(ch => ch.terms).map((ch, i) => '<div class="card ku-sec"><div class="km-row-h"><h2 style="margin:0">' + ch.ico + ' ' + esc(ch.short) + '</h2><button class="btn sm" data-mkstart="ku:' + c.id + ':beg-' + ch.id + '">▶ nur diese</button></div><div class="ku-tw"><table class="ku-tbl ku-gl">' +
       ch.terms.map(t => '<tr><th>' + esc(t[0]) + '</th><td>' + esc(t[1]) + '</td></tr>').join("") + '</table></div></div>').join("");
 }
