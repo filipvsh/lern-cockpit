@@ -779,7 +779,7 @@ await scenario("Inhalts-Pakete: Kleidung-Vokabeln, Englisch archiviert, leichte 
   b.db.klausuren.push({ id: "11111111-aaaa-4aaa-8aaa-0000000000m1", fach: "Mathe", thema: "Graphen, lineare Funktionen", datum: day(9), themen: [{ id: "a", text: "Grafen", done: false }, { id: "b", text: "linear", done: false }], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: [], topics_migrated: false });
   b.db.klausuren.push({ id: "11111111-aaaa-4aaa-8aaa-0000000000f1", fach: "Französisch", thema: "Klausur Nr. 1", datum: day(12), themen: [], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: [], topics_migrated: true });
   const { ctx, page } = await open(b, { now: "2026-11-19T08:00:00" }); await login(page);
-  await page.waitForFunction(() => Object.keys(setting("packs_done", {}) || {}).length === 13 && !PACKS_RUNNING, null, { timeout: 15000 });
+  await page.waitForFunction(() => Object.keys(setting("packs_done", {}) || {}).length === 14 && !PACKS_RUNNING, null, { timeout: 15000 });
   await page.evaluate(() => Api.idle());
   const vet = b.db.vocab_collections.find(c => c.name === "Les vêtements");
   assert.ok(vet && vet.source_language === "fr", "Sammlung angelegt");
@@ -1571,7 +1571,7 @@ await scenario("Erdkunde + Englisch: Lernkurse passend zum Unterricht, Fachbegri
   const ek = await page.evaluate(() => upcomingKL().find(k => k.fach === "Erdkunde").id);
   await go(page, "#/klausur/" + ek); await page.waitForSelector('.km-tile[data-kmgo="kurs:erdkunde"]');
   assert.ok(await page.$('.km-tile[data-kmgo="kurs-terms:erdkunde"]'), "Kachel Fachbegriffe"); assert.ok(/Lernplan/.test(await page.textContent(".km-now")), "Empfehlung aus dem Lernplan");
-  await page.click('.km-tile[data-kmgo="kurs:erdkunde"]'); await page.waitForSelector(".ku-path"); assert.equal(await page.$$eval(".ku-ch", x => x.length), 6);
+  await page.click('.km-tile[data-kmgo="kurs:erdkunde"]'); await page.waitForSelector(".ku-path"); assert.equal(await page.$$eval(".ku-ch", x => x.length), 7);
   assert.ok((await page.textContent(".ku-path")).includes("Himalaya") && !(await page.textContent(".ku-path")).includes("Vulkanismus"), "Endogene Kräfte statt Naturrisiken");
   assert.ok(await page.$(".ku-today .ku-tgo"), "Lernplan mit Sprung-Knöpfen");
   await go(page, "#/kurs/erdkunde?k=himalaya"); await page.waitForSelector(".ku-terms"); assert.ok(await page.$$eval("svg.eks", x => x.length) >= 2, "Skizze + Fließdiagramm"); assert.ok((await page.textContent(".ku-terms")).includes("Krustenverdickung"));

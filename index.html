@@ -75,8 +75,13 @@ svg{display:block}
 .app{display:flex;min-height:100vh;min-height:100dvh}
 .side{width:var(--side-w);flex:0 0 auto;position:sticky;top:0;height:100vh;height:100dvh;padding:var(--s5) var(--s3) var(--s4);display:flex;flex-direction:column;gap:2px;overflow-y:auto;border-right:1px solid var(--line);background:var(--bg)}
 .brand{display:flex;align-items:center;gap:10px;padding:4px 10px 20px;text-decoration:none}
-.brand .logo{width:30px;height:30px;border-radius:9px;background:var(--text);color:#fff;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
-.brand .logo svg{width:16px;height:16px}
+.brand .logo{width:48px;height:48px;color:var(--text);display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.brand .logo svg{width:48px;height:48px;display:block}
+.wd-card{display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit;margin-bottom:10px}.wd-main{flex:1;min-width:0}.wd-main b{display:block}.wd-bar{height:6px;border-radius:3px;background:rgba(0,0,0,.08);margin-top:8px;overflow:hidden}.wd-bar i{display:block;height:100%;background:var(--accent)}
+.wd-f{margin-bottom:8px}.wd-f summary{display:flex;align-items:center;gap:8px;cursor:pointer}.wd-st{display:inline-flex;width:22px;height:22px;border-radius:50%;align-items:center;justify-content:center;font-size:12px;background:rgba(0,0,0,.07);flex:0 0 auto}.wd-st.s1{background:#34c759;color:#fff}.wd-st.s2{background:#ff9500;color:#fff}
+.wd-body h4,.wd-t h4,.wd-fc h4{margin:14px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-2)}.wd-tip{background:rgba(255,204,0,.16);padding:8px 10px;border-radius:10px}.wd-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.wd-mtext{line-height:1.6;font-size:15px}.wd-mu summary b{flex:1}
+.wd-v{display:flex;align-items:center;gap:8px;padding:6px 0}.wd-fc{margin-top:12px}.wd-prog{margin:8px 0 4px}.wd-how{margin-top:var(--s5)}
 .brand b{display:block;font-size:15px;font-weight:600;letter-spacing:-.015em}
 .brand small{display:block;font-size:12px;color:var(--text-2);margin-top:-1px}
 .nav{display:flex;flex-direction:column;gap:2px}
@@ -1207,8 +1212,10 @@ a.ku-crash-card{display:flex;align-items:center;gap:14px;margin:12px 0;color:var
 <body>
 <div class="app">
   <aside class="side" aria-label="Hauptnavigation">
-    <a class="brand" href="#/dashboard"><div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18L12 6l8 12"/><path d="M8 13h8"/></svg></div><div><b>Lern-Cockpit</b><small>Filip · EF</small></div></a>
+    <a class="brand" href="#/dashboard"><div class="logo" id="brandLogo" title="Tippen für das nächste Logo"></div><div><b>Lern-Cockpit</b><small>Filip · EF</small></div></a>
     <nav class="nav" id="nav"></nav>
+    <div class="navgrp sep-only" id="navgrp1">Werkzeuge</div>
+    <nav class="nav secondary" id="navT"></nav>
     <div class="navgrp sep-only" id="navgrp2">Schule</div>
     <nav class="nav secondary" id="nav2"></nav>
     <div class="side-foot"><nav class="nav secondary" id="nav3"></nav><div class="sync" id="syncNote"></div></div>
@@ -1233,11 +1240,12 @@ a.ku-crash-card{display:flex;align-items:center;gap:14px;margin:12px 0;color:var
 <script src="js/englisch.js"></script>
 <script src="js/fr-check.js"></script>
 <script src="js/api.js"></script>
+<script src="js/logos.js"></script>
 <script>
 /* =====================================================================
    LERN-COCKPIT · Core (Schulorganisation, gemeinsame Helfer)
    ===================================================================== */
-const APP_VERSION="34";   // bei jedem Update erhöhen – gleich wie CACHE in sw.js (Test prüft das), unten auf der Startseite sichtbar
+const APP_VERSION="39";   // bei jedem Update erhöhen – gleich wie CACHE in sw.js (Test prüft das), unten auf der Startseite sichtbar
 /* ---------- SUPABASE ---------- */
 const SB_URL="https://tafksekafwihvrwxxzdh.supabase.co";
 const SB_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRhZmtzZWthZndpaHZyd3h4emRoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgzNjYxNjAsImV4cCI6MjEwMzk0MjE2MH0.25GTHOHZikQAIKkk7SCtBLHyc3fX9KWMNC6RBFJ0dXQ";
@@ -1449,10 +1457,10 @@ const ICO={
  spiele:svgI('<rect x="3" y="7.5" width="18" height="10" rx="5"/><path d="M8 10.5v4M6 12.5h4"/><circle cx="15.5" cy="11.5" r=".9" fill="currentColor"/><circle cx="17.5" cy="13.5" r=".9" fill="currentColor"/>'),
  link:svgI('<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>')
 };
-const NAV_MAIN=["dashboard","faecher","vokabeln","lernplan","trainer","material","spiele","ki","fortschritt"];
+const NAV_MAIN=["dashboard","faecher","vokabeln","lernplan","wiederholung"];const NAV_TOOLS=["trainer","material","spiele","ki","fortschritt"];
 const NAV_SCHOOL=["aufgaben","stundenplan","noten","info"];
-const TITLES={faecher:"Fächer",fach:"Fach",fehler:"Fehlerheft",drill:"Französisch-Kurs",mathe:"Mathe-Checkliste",dashboard:"Dashboard",vokabeln:"Vokabeln",lernplan:"Lernplan",klausur:"Lernplan",trainer:"Trainer",material:"Material",spiele:"Spiele",ki:"KI",fortschritt:"Fortschritt",aufgaben:"Aufgaben",noten:"Noten",stundenplan:"Stundenplan",info:"Infos",ernaehrung:"Ernährung",einstellungen:"Einstellungen"};
-const SUBTITLES={aufgaben:"Hausaufgaben und To-dos an einem Ort.",noten:"Punkte, Schnitt und Verlauf pro Halbjahr.",stundenplan:"Deine Woche. Tippe auf eine Stunde für Details.",info:"Termine, Neuigkeiten und alles rund um die Schule.",ernaehrung:"Dein Plan für einen Schultag.",einstellungen:"Tagesziel, Erinnerungen und Datenbank."};
+const TITLES={faecher:"Fächer",fach:"Fach",fehler:"Fehlerheft",wiederholung:"Wiederholung",drill:"Französisch-Kurs",mathe:"Mathe-Checkliste",dashboard:"Dashboard",vokabeln:"Vokabeln",lernplan:"Lernplan",klausur:"Lernplan",trainer:"Trainer",material:"Material",spiele:"Spiele",ki:"KI",fortschritt:"Fortschritt",aufgaben:"Aufgaben",noten:"Noten",stundenplan:"Stundenplan",info:"Infos",ernaehrung:"Ernährung",einstellungen:"Einstellungen"};
+const SUBTITLES={wiederholung:"Arbeiten nachbereiten und Fehler verstehen.",aufgaben:"Hausaufgaben und To-dos an einem Ort.",noten:"Punkte, Schnitt und Verlauf pro Halbjahr.",stundenplan:"Deine Woche. Tippe auf eine Stunde für Details.",info:"Termine, Neuigkeiten und alles rund um die Schule.",ernaehrung:"Dein Plan für einen Schultag.",einstellungen:"Tagesziel, Erinnerungen und Datenbank."};
 function navBadge(name){if(!STATE.loaded)return "";
  if(name==="aufgaben"){const n=openHW().filter(h=>h.faellig&&daysUntil(h.faellig)<=1).length;return n?'<span class="nbadge'+(openHW().some(h=>h.faellig&&daysUntil(h.faellig)<0)?" hot":"")+'">'+n+'</span>':""}
  if(name==="lernplan"){const k=upcomingKL()[0];if(k&&daysUntil(k.datum)<=7)return '<span class="nbadge">'+daysUntil(k.datum)+' T</span>';return ""}
@@ -1461,16 +1469,20 @@ function navBadge(name){if(!STATE.loaded)return "";
  if(name==="info"){const n=unreadNews().length;return n?'<span class="nbadge">'+n+'</span>':""}
  return ""}
 function navLink(n,active){return '<a href="#/'+n+'" class="'+(n===active?"on":"")+'" title="'+TITLES[n]+'"'+(n===active?' aria-current="page"':'')+'><span class="navico">'+ICO[n]+'</span><span class="navlbl">'+TITLES[n]+'</span>'+navBadge(n)+'</a>';}
-if(!ICO.drill)ICO.drill=ICO.pen;if(!ICO.faecher)ICO.faecher=svgI('<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7M8 11h7"/>');if(!ICO.fehler)ICO.fehler=ICO.x;if(!ICO.mathe)ICO.mathe=ICO.fortschritt;
+if(!ICO.wiederholung)ICO.wiederholung=svgI('<path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/>');if(!ICO.drill)ICO.drill=ICO.pen;if(!ICO.faecher)ICO.faecher=svgI('<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7M8 11h7"/>');if(!ICO.fehler)ICO.fehler=ICO.x;if(!ICO.mathe)ICO.mathe=ICO.fortschritt;
+let LOGO_I=null;
+function paintLogo(){const el=document.getElementById("brandLogo");if(!el||typeof LOGOS==="undefined")return;if(LOGO_I===null)LOGO_I=LOGOS.today();el.innerHTML=LOGOS.svg(LOGO_I,48);if(!el.dataset.b){el.dataset.b=1;el.onclick=e=>{e.preventDefault();LOGO_I=(LOGO_I+1)%LOGOS.count;paintLogo();toast("Logo "+(LOGO_I+1)+"/"+LOGOS.count+" · "+LOGOS.names[LOGO_I]);};}}
 function renderNav(active){
+ paintLogo();
  document.getElementById("nav").innerHTML=NAV_MAIN.map(n=>navLink(n,active)).join("");
+ document.getElementById("navT").innerHTML=NAV_TOOLS.map(n=>navLink(n,active)).join("");
  document.getElementById("nav2").innerHTML=NAV_SCHOOL.map(n=>navLink(n,active)).join("");
  document.getElementById("nav3").innerHTML=navLink("einstellungen",active);
  const m=["dashboard","faecher","vokabeln","noten"];const FA=["faecher","fach","klausur","lernplan","mathe","drill","fehler"];const inMore=!m.includes(active)&&!FA.includes(active);const ML={dashboard:"Start"};
  const mb=n=>{const b=n==="faecher"?navBadge("lernplan"):navBadge(n);return b};
  document.getElementById("mnav").innerHTML=m.map(n=>'<a href="#/'+n+'" class="'+(n===active||(n==="faecher"&&FA.includes(active))?"on":"")+'"><span class="navico">'+ICO[n]+'</span>'+(ML[n]||TITLES[n])+mb(n)+'</a>').join("")+'<button id="moreBtn" class="'+(inMore?"on":"")+'"><span class="navico">'+ICO.mehr+'</span>Mehr</button>';
  document.getElementById("moreBtn").onclick=()=>{const it=n=>'<a href="#/'+n+'"><span class="navico">'+ICO[n]+'</span>'+TITLES[n]+navBadge(n)+'</a>';
-  openSheet('<div class="sl">'+["fehler","lernplan","trainer","spiele","material","fortschritt","ki"].map(it).join("")+'</div><div class="sgh">Schule</div><div class="sl">'+NAV_SCHOOL.filter(n=>n!=="noten").map(it).join("")+'</div><div class="sgh">&nbsp;</div><div class="sl">'+["einstellungen","ernaehrung"].map(it).join("")+'</div>');};
+  openSheet('<div class="sl">'+["fehler","wiederholung","lernplan","trainer","spiele","material","fortschritt","ki"].map(it).join("")+'</div><div class="sgh">Schule</div><div class="sl">'+NAV_SCHOOL.filter(n=>n!=="noten").map(it).join("")+'</div><div class="sgh">&nbsp;</div><div class="sl">'+["einstellungen","ernaehrung"].map(it).join("")+'</div>');};
  const sn=document.getElementById("syncNote");if(sn)sn.innerHTML=STATE.dbReady?'Synchronisiert'+(STATE.syncedAt?' · '+new Date(STATE.syncedAt).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}):''):(STATE.loaded?'<span style="color:var(--orange)">Datenbank-Update ausstehend</span>':'');}
 /* ---------- MODAL / SHEET / TOAST ---------- */
 function openModal(title,body,foot,onMount){closeModal();const o=document.getElementById("overlay");o.innerHTML='<div class="mbg" id="mbg"><div class="modal" role="dialog"><div class="mh"><h3>'+title+'</h3><button class="xbtn" id="mclose">✕</button></div><div class="mb">'+body+'</div>'+(foot?'<div class="mf">'+foot+'</div>':'')+'</div></div>';
@@ -1564,7 +1576,7 @@ function editHWModal(h){const isTodo=h.typ==="todo";
 /* ---------- Detail ---------- */
 async function saveKL(k,fields){Object.assign(k,fields);try{await sbPatch("klausuren",k.id,fields);}catch(e){lsSet("lc_kl_"+k.id,{...(lsGet("lc_kl_"+k.id,{})),...fields});toast("Lokal gespeichert – DB-Update fehlt",true);}}
 function gcalLink(k){const d=k.datum.replace(/-/g,"");const t=(k.uhrzeit||"08:00").replace(":","");const end=(()=>{const [h,m]=(k.uhrzeit||"08:00").split(":").map(Number);const e=h*60+m+(k.dauer||90);return two(Math.floor(e/60))+two(e%60);})();
- const p=new URLSearchParams({action:"TEMPLATE",text:"📝 KLAUSUR "+k.fach+(k.nr?" Nr. "+k.nr:"")+(k.kurs?" ("+k.kurs+(k.lehrer?", "+k.lehrer:"")+")":""),dates:d+"T"+t+"00/"+d+"T"+end+"00",ctz:"Europe/Berlin",details:"Lernplan: https://precious-tarsier-d3ff5d.netlify.app/#/klausur/"+k.id,location:k.raum||""});return "https://calendar.google.com/calendar/render?"+p.toString();}
+ const p=new URLSearchParams({action:"TEMPLATE",text:"📝 KLAUSUR "+k.fach+(k.nr?" Nr. "+k.nr:"")+(k.kurs?" ("+k.kurs+(k.lehrer?", "+k.lehrer:"")+")":""),dates:d+"T"+t+"00/"+d+"T"+end+"00",ctz:"Europe/Berlin",details:"Lernplan: https://filipvsh.github.io/lern-cockpit/#/klausur/"+k.id,location:k.raum||""});return "https://calendar.google.com/calendar/render?"+p.toString();}
 function editKLModal(k){openModal("Klausur bearbeiten",'<div class="form"><div class="form c2"><label class="fld">Fach<select id="ek_fach">'+fachOpts(k.fach)+'</select></label><label class="fld">Nr.<input id="ek_nr" type="number" min="1" max="4" value="'+(k.nr||1)+'"></label></div><label class="fld">Bezeichnung / Thema<input id="ek_thema" value="'+esc(k.thema)+'"></label><div class="form c3"><label class="fld">Datum<input id="ek_datum" type="date" value="'+esc(k.datum)+'"></label><label class="fld">Uhrzeit<input id="ek_zeit" type="time" value="'+esc(k.uhrzeit)+'"></label><label class="fld">Dauer (Min)<input id="ek_dauer" type="number" step="15" value="'+(k.dauer||90)+'"></label></div><div class="form c3"><label class="fld">Raum<input id="ek_raum" value="'+esc(k.raum)+'"></label><label class="fld">Kurs<input id="ek_kurs" value="'+esc(k.kurs)+'"></label><label class="fld">Lehrer<input id="ek_lehrer" value="'+esc(k.lehrer)+'"></label></div><label class="fld">Halbjahr<select id="ek_hj">'+HJ_KEYS.map(h=>'<option'+(h===k.halbjahr?' selected':'')+'>'+h+'</option>').join("")+'</select></label></div>','<button class="btn" id="ek_cancel">Abbrechen</button><button class="btn primary" id="ek_save">Speichern</button>',()=>{
  document.getElementById("ek_cancel").onclick=closeModal;
  document.getElementById("ek_save").onclick=async()=>{const dt=val("ek_datum");if(!dt){toast("Datum fehlt",true);return;}const base={fach:val("ek_fach"),thema:val("ek_thema"),datum:dt};const ext={nr:+val("ek_nr")||null,uhrzeit:val("ek_zeit")||null,dauer:+val("ek_dauer")||null,raum:val("ek_raum")||null,kurs:val("ek_kurs")||null,lehrer:val("ek_lehrer")||null,halbjahr:val("ek_hj")};
@@ -1763,6 +1775,7 @@ if(!location.hash)location.hash="#/dashboard";
 <script src="js/fehler.js"></script>
 <script src="js/views-checkliste.js"></script>
 <script src="js/views-kurs.js"></script>
+<script src="js/views-wiederholung.js"></script>
 <script src="js/motivation.js"></script>
 <script src="js/push.js"></script>
 <script src="js/content-packs.js"></script>

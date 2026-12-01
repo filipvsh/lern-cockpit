@@ -679,7 +679,7 @@ test("Erdkunde-Lernkurs Endogene Kräfte: Fachbegriffe eintippen, Generatoren, P
   assert.ok(EK.wordOk(["Asthenosphäre"], "astenosphaere"), "ein Tippfehler ok");
   assert.ok(EK.wordOk(["Slab Pull", "Plattenzug"], "slab-pull") && EK.wordOk(["Subduktion"], " SUBDUKTION "));
   assert.ok(!EK.wordOk(["Magma"], "Mama"), "kurze Wörter exakt"); assert.ok(!EK.wordOk(["Magma"], ""));
-  assert.deepEqual(EK.CH.map(c => c.id), ["lok", "drift", "kraefte", "grenzen", "himalaya", "klausur"], "passend zum Unterricht");
+  assert.deepEqual(EK.CH.map(c => c.id), ["lok", "drift", "kraefte", "grenzen", "himalaya", "nepal", "klausur"], "passend zum Unterricht");
   let seed = 11; const rng = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
   const keys = new Set(EK.CH.flatMap(c => c.keys).concat(EK.EXAM.flat(), EK.BLITZ));
   keys.forEach(k => { assert.ok(MKK.GEN[k], k); for (let i = 0; i < 30; i++) { const t = MKK.make(k, i % 3, rng, []);
