@@ -11,7 +11,8 @@ Wer am Cockpit arbeitet oder für Filip lernt, liest zuerst dieses Dokument.
   (Klausurtermine, Lernplan, Noten, Material), dann antworten. Neue Lerninhalte gehören ins Cockpit, nicht nur in den Chat.
 - Das Repo ist öffentlich: **keine** Klausurtexte, Scans, privaten Daten, Schlüssel oder Noten-Details einchecken.
   Private Inhalte (Analysen, Notizen) laufen über die Einstellungen in der Datenbank (siehe 5.), Dateien über „Material“.
-- Claude hat keinen direkten Zugriff auf die Datenbank. Wege: (a) Code-Änderung + einmaliges **Content-Pack**
+- **Lernkurse zu Klausuren sind Daten** (`docs/KURS-FORMAT.md`): prüfen und eintragen mit `tools/kurs-check.mjs` / `tools/kurs-hochladen.mjs` – ohne Code, ohne Push.
+- Sonstige Wege in die Datenbank: (a) Code-Änderung + einmaliges **Content-Pack**
   (`js/content-packs.js`, nur INSERT/PATCH), (b) JSON zum Einfügen in der App (Wiederholung), (c) SQL für Filip zum Ausführen.
 
 ## 2. Pflicht-Ablauf vor JEDEM Lernplan
@@ -19,7 +20,7 @@ Wer am Cockpit arbeitet oder für Filip lernt, liest zuerst dieses Dokument.
 1. **Checkliste anfordern.** Ohne Checkliste der Lehrkraft (Foto, PDF, TaskCards-Board, WebUntis-Aushang, Probeklausur) kein Lernplan.
    Fehlt sie: genau eine kurze Frage („Fach, Datum, Checkliste?“) und warten.
 2. **Sobald die Checkliste im Ordner „Schule“ liegt, wird ohne weitere Rückfrage automatisch der komplette Lernplan gebaut** (Punkt 3).
-3. Termin eintragen (Klausur-Seite), Lernkurs in `LERNKURSE()` registrieren, Videos in `VIDEO_SETS`.
+3. Termin steht in `klausuren` (sonst eintragen), Kurs als JSON bauen und hochladen (`docs/KURS-FORMAT.md`). Videos stehen im Kurs.
 4. Lernplan startet sofort, Vorabend = Crashkurs, mindestens ein Puffertag, Wiederholungstage nach 1, 3 und 7 Tagen.
 
 ## 3. Bausteine des Lernplans (Katalog – Mix ist Pflicht, mindestens 5 verschiedene Arten je Kapitel)

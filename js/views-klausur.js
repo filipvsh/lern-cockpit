@@ -112,7 +112,7 @@ function kmTiles(k) {
   else if (KM_LANG.test(k.fach)) out.push(T("tab:vokabeln", "🗂️", "Vokabeln festlegen", "Welche Sammlungen kommen dran?"));
   out.push(T("tab:checkliste", "✅", "Checkliste", c ? c.items.filter(i => (c.st || {})[i.nr] === "ok").length + " von " + c.items.length + " „Kann ich“" : "noch anlegen"));
   if (/Mathe/.test(k.fach)) out.push(T("mathe", "📐", "Mathe-Kurs", "Erklärungen + Übungen"));
-  const co = typeof kursOfFach === "function" ? kursOfFach(k.fach) : null;
+  const co = typeof kursOfFach === "function" ? kursOfFach(k.fach, k.id) : null;
   if (co) { const crash = T("kurs-crash:" + co.id, "🚀", "Crashkurs", "alles in ca. 2 Std.: Input → Abfrage"), kurs = T("kurs:" + co.id, "📚", "Lernkurs", co.chapters.length + " Kapitel: Erklärung, " + (co.terms ? "Skizzen, Fachbegriffe" : "Graphen") + ", Üben");
     out.push(...(daysUntil(k.datum) <= 2 ? [crash, kurs] : [kurs, crash]));
     if (co.terms) out.push(T("kurs-terms:" + co.id, "🔤", co.termLabel || "Fachbegriffe", co.chapters.reduce((a, ch) => a + (ch.terms || []).length, 0) + " Begriffe · eintippen"));
@@ -130,7 +130,7 @@ function kmTiles(k) {
 function kmRecommend(k) {
   const words = examVocab(k);
   // Letzter Abend vor der Physik-Klausur: Crashkurs (Input → Abfrage, ca. 2 Std.)
-  const co = typeof kursOfFach === "function" ? kursOfFach(k.fach) : null;
+  const co = typeof kursOfFach === "function" ? kursOfFach(k.fach, k.id) : null;
   if (co && daysUntil(k.datum) <= 1 && daysUntil(k.datum) >= 0) { const st = crState(co); const nx = co.chapters.find(x => !st[x.id]);
     return nx ? { go: "kurs-crash:" + co.id, title: "Crashkurs: alles an einem Abend", sub: "Block " + (co.chapters.indexOf(nx) + 1) + " von " + co.chapters.length + ": " + nx.short + " – kurz Input, dann 8 Aufgaben" } : { go: "kurs-test:" + co.id, title: "Probe-Klausur", sub: "Crashkurs geschafft – jetzt testen, dann schlafen" }; }
   // Lernkurs mit Lernplan: heutige (oder nächste) Aufgabe
@@ -150,7 +150,7 @@ function kmStart(k) {
   const words = examVocab(k); const subs = subsOfExam(k.id);
   const rec = kmRecommend(k);
   const now = rec ? '<div class="card km-now"><button class="btn primary lg wide" data-kmgo="' + esc(rec.go) + '">' + ICO.play + 'Jetzt direkt lernen</button><div class="km-now-r"><span class="km-rec">Empfohlen</span> <b>' + esc(rec.title) + '</b><span class="t-sub">' + esc(rec.sub || "") + '</span></div></div>' : '';
-  const needCheck = !klCheck(k.id) && !isVocabTest(k);
+  const needCheck = !klCheck(k.id) && !isVocabTest(k) && !(typeof kursPasst === "function" && kursPasst(k));
   const ask = needCheck ? '<details class="km-ask"><summary><span class="km-ask-h">📋 Der Termin steht – jetzt die Checkliste</span><span class="t-sub">Themenzettel fotografieren oder Punkte eintippen – Claude baut Erklärungen, Heft-Aufgaben und Übungsfragen.</span><span class="btn sm primary km-ask-go">📷 Foto / ✏️ Eintippen</span></summary>' + kmCheckliste(k) + '</details>' : '';
   const tiles = '<h2 class="fa-sec">Oder such dir aus, was du lernen willst</h2><div class="km-tiles">' + kmTiles(k).map(t => '<button class="km-tile" data-kmgo="' + esc(t.go) + '"><span class="km-ti">' + t.ico + '</span><b>' + esc(t.t) + '</b><span class="t-sub">' + esc(t.sub) + '</span></button>').join("") + '</div>';
   const extrem = typeof isExtremExam === "function" && isExtremExam(k) ? extremEntry(k) : "";

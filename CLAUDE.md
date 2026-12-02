@@ -5,7 +5,16 @@
 Lern-SPA von Filip (EF, Gesamtschule Hattingen). Vanilla JS, kein Build-Schritt, Supabase-Backend (nur anon key).
 Antworten an Filip auf Deutsch, kurz, mit Hinweis „unten auf der Startseite muss Version N stehen“.
 
-## Klausur-Standard – für JEDE Klausur einmal bauen
+## Neue Klausur = Daten, kein Code (seit Version 40)
+
+**Für eine neue Klausur keine js-Datei mehr schreiben.** Kurs als JSON nach `docs/KURS-FORMAT.md` bauen,
+mit `node tools/kurs-check.mjs` prüfen und mit `node tools/kurs-hochladen.mjs` in die Datenbank eintragen
+(`einstellungen."kursdb_<id>"`). Kein Push, keine neue Version. Kurs-Dateien nicht ins Repo (öffentlich) –
+Ablage `~/Documents/Lern-Cockpit/kurse/`. Ablauf Schritt für Schritt: Skill `klausur-lernseite`.
+Code nur noch anfassen, wenn ein Baustein fehlt (dann `js/kurs-db.js` erweitern + Test + Version erhöhen).
+Die fest eingebauten Kurse (Physik, Erdkunde, Englisch) bleiben als Altbestand.
+
+## Klausur-Standard – was jeder Kurs enthält
 
 Filip lernt am MacBook und am Handy. Eine Liste mit Aufgaben reicht nicht. Jede Klausur bekommt einen
 **Lernkurs** wie Physik Kinematik (`js/physik-kurs.js` + `js/views-kurs.js`, Route `#/kurs/<id>`):

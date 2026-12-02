@@ -16,10 +16,14 @@ const LERNKURSE = () => {
     examDesc: "13 Aufgaben quer durch die Kinematik (Einheiten, Gesetze, Diagramme, Anhalteweg, Einholen, s ~ t²)", blitzDesc: "Einheiten, Formeln, Diagramme.", crSheet: { grund: [0], gleich: [1], besch: [2], diag: [3], anhalt: [4], treff: [5], exp: [6, 7] } }); out.push(PK.COURSE); }
   if (typeof EK !== "undefined") { if (!EK.COURSE.unit) Object.assign(EK.COURSE, { exam: "#/mathe/test?f=ek", blitz: "#/mathe/blitz?f=ek", unit: id => "ku:erdkunde:" + id, all: "ku:erdkunde:all", termKey: id => "ek:beg_" + id }); out.push(EK.COURSE); }
   if (typeof EN !== "undefined") { if (!EN.COURSE.unit) Object.assign(EN.COURSE, { exam: "#/mathe/test?f=en", blitz: "#/mathe/blitz?f=en", unit: id => "ku:englisch:" + id, all: "ku:englisch:all", termKey: id => "en:beg_" + id }); out.push(EN.COURSE); }
+  // Kurse aus der Datenbank (einstellungen.kursdb_<id>, siehe js/kurs-db.js) – ohne Code je Klausur
+  if (typeof KD !== "undefined" && typeof STATE !== "undefined") out.push(...KD.fromSettings(STATE.settings));
   return out;
 };
-/** Kurs zu einem Fach (für Klausur-Seite, Fehlerheft) */
-const kursOfFach = f => LERNKURSE().find(c => c.fach === f);
+/** Kurs zu einem Fach (für Klausur-Seite, Fehlerheft): der zur nächsten Klausur, sonst ein fest eingebauter */
+const kursOfFach = (f, klausurId) => typeof KD !== "undefined" ? KD.choose(LERNKURSE(), f, todayISO(), klausurId) : LERNKURSE().find(c => c.fach === f);
+/** Gibt es einen Kurs, der genau für diese Klausur gebaut wurde? (Datenbank-Kurs oder Lernplan endet am Klausurtag) → keine „Checkliste fehlt“-Aufforderung */
+const kursPasst = k => { const c = kursOfFach(k.fach, k.id); return !!c && (!!c.db || (!!c.plan && c.plan.length > 0 && c.plan[c.plan.length - 1].d === k.datum)); };
 /** „Fachbegriffe“ bzw. „Vokabeln“ (Englisch) */
 const kuTL = c => c.termLabel || "Fachbegriffe";
 /** Übungs-Schlüssel eines Kapitels */
@@ -81,6 +85,7 @@ function kuSection(s, i) {
   if (s.f) h += '<div class="ck-f ku-f">' + kuMd(s.f) + '</div>';
   if (s.tbl) h += '<div class="ku-tw"><table class="ku-tbl"><tr>' + s.tbl[0].map(x => '<th>' + kuMd(x) + '</th>').join("") + '</tr>' + s.tbl.slice(1).map(r => '<tr>' + r.map((x, j) => j ? '<td>' + kuMd(x) + '</td>' : '<th>' + kuMd(x) + '</th>').join("") + '</tr>').join("") + '</table></div>';
   if (s.matrix && typeof PK !== "undefined") h += PK.matrix();
+  if (s.gfx) h += s.gfx;
   if (s.svg) h += '<div class="ku-fig ku-ill">' + s.svg + '</div>';
   if (s.fig) h += '<div class="ku-fig">' + PK.svg(s.fig) + '</div>';
   if (s.figs) h += '<div class="ku-figs">' + s.figs.map(f => '<div class="ku-fig">' + PK.svg(f) + '</div>').join("") + '</div>';
