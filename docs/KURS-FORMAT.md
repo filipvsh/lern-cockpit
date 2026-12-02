@@ -1,0 +1,91 @@
+# Lernkurs als Daten – Format (Version 1)
+
+Seit Version 40 braucht eine neue Klausur **keinen Code und keine Veröffentlichung** mehr.
+Ein Kurs ist eine JSON-Datei. Sie liegt in der Datenbank unter `einstellungen."kursdb_<id>"`.
+Das Cockpit zeigt sie mit der normalen Kurs-Ansicht (`#/kurs/<id>`): Kapitel, Grafiken,
+Fachbegriffe eintippen, Videos, Lernplan, Crashkurs, Merkblatt, Probe-Klausur, Blitz, Fehlerheft.
+
+```
+node tools/kurs-check.mjs     <kurs.json>     # prüfen (Fehler = Abbruch, Hinweise = nachbessern)
+node tools/kurs-hochladen.mjs <kurs.json>     # eintragen + zurücklesen + Checkliste anlegen
+```
+
+- Vollständiges Beispiel: `tests/kurs-beispiel.json` (wird bei jedem Test geprüft).
+- Die Kurs-Dateien selbst gehören **nicht** ins Repo (öffentlich!). Ablage: `~/Documents/Lern-Cockpit/kurse/`.
+- Ändern = Datei ändern und erneut hochladen (ersetzt den Kurs, Lernstand bleibt). Ausblenden = `"aus": true`.
+
+## Kopf
+
+| Feld | Pflicht | Bedeutung |
+|---|---|---|
+| `id` | ja | `a–z 0–9 -`, 2–30 Zeichen, z. B. `sport-ef-k2`. Nie ändern (Lernstand hängt daran). |
+| `fach` | ja | genau wie in der Tabelle `klausuren` (`Sport`, `Englisch`, …) |
+| `klausur_id` | empfohlen | `id` der Zeile in `klausuren` – bindet den Kurs an genau diese Klausur |
+| `datum` | empfohlen | Klausurtag `JJJJ-MM-TT` (muss zu `klausuren.datum` passen) |
+| `title`, `sub` | ja | Titel und Unterzeile |
+| `termLabel` | nein | `"Vokabeln"` statt „Fachbegriffe“ (Sprachen) |
+| `termQ`, `termAsk`, `termRule`, `defQ` | nein | Fragetexte des Begriffe-Trainers, z. B. `"Wie heißt das auf Englisch?"` |
+
+## `chapters` (2–10)
+
+```json
+{ "id": "zelle", "ico": "🔬", "title": "Aufbau der Zelle", "short": "Zelle",
+  "goal": "Du benennst … und erklärst …", "nrs": ["1", "2"],
+  "sec": [ … ], "terms": [ … ], "quiz": [ … ], "tasks": [ … ], "pit": [ … ], "vids": [ … ] }
+```
+
+- `id`: nur `a–z 0–9`. `nrs`: Nummern der Lehrer-Checkliste (`items`), die das Kapitel abdeckt.
+- `sec` (mind. 2) – Abschnitte, jeder mit Überschrift `h` und beliebig vielen dieser Bausteine:
+
+| Baustein | Inhalt |
+|---|---|
+| `t` | Text, `**fett**`, Zeilenumbruch `\n` – kurz halten |
+| `f` | Merkkasten / Formel / Satzbaustein |
+| `tbl` | Tabelle, erste Zeile = Kopf |
+| `flow` | Fließdiagramm / Wirkungskette: `["Schritt", ["Schritt", "Zusatz"], …]` |
+| `bars` | Balkendiagramm: `[["Name", Zahl, "Anzeige"]]`, Titel in `barsTitle` |
+| `plot` | Funktionsgraph: `{ "fns": ["x^2", {"f": "2x+1", "label": "g"}], "x": [-3, 3], "y": [-1, 9], "xl", "yl", "title", "marks": [{"x","y","label"}] }` |
+| `svg` | eigene Skizze (nur Formen und Text; keine Links, Skripte, Bilder). `viewBox` ca. 420 breit, Schrift über Klassen `e-t` (fett), `e-s` (klein), Kästen `e-b1/2/3`, Pfeile `e-ar` |
+| `ex` | Beispiel zum Aufdecken: `{ "q", "steps": [ … ], "a" }` |
+| `tip` | 💡 Tipp / Eselsbrücke |
+| `merk: true` | Grafik (flow/bars/svg) zusätzlich aufs Merkblatt |
+
+- `terms` (mind. 4): `["Begriff", "Erklärung", "Alternative", …]` – werden **eingetippt**.
+  Sprachen: `["englisches Wort", "deutsche Bedeutung"]`; ein Emoji vorn in der Erklärung macht es bildlicher (`"🎸 Gitarre"`).
+- `quiz` (mind. 3): `["Frage", "richtig", ["falsch", "falsch", …], "Begründung"]`.
+- `tasks` (optional) – eigene Aufgaben:
+  - `{ "type": "num", "q": "… {a} …", "a": "a*b", "vars": { "a": [2, 9], "b": { "pick": [5, 10] } }, "ask": "in m", "tol": 0.02, "rule": "…", "steps": ["{a} · {b} = {a*b}"] }`
+    – `vars`: `[von, bis, Schritt]` oder `{pick: […]}`; `{…}` in Texten wird ausgerechnet. Rechenzeichen: `+ - * / ^ ( ) sqrt abs round min max`, `2x` = `2*x`, Dezimalpunkt.
+  - `{ "type": "word", "q": "…", "a": ["Lösung", "Alternative"], "ask": "Begriff" }`
+  - `{ "type": "chip", "q": "…", "a": "richtig", "wrong": ["falsch", "falsch"] }`
+  - `id` je Aufgabe vergeben und nie ändern (sonst geht der Lernstand der Aufgabe verloren).
+- `pit` (mind. 2): typische Fehler in der Klausur.
+- `vids`: `[{ "id": "<11-stellige YouTube-ID>", "t": "Titel (Kanal)" }]` – nur geprüfte IDs, sonst leer lassen.
+
+## `sheet` (Merkblatt)
+
+`[{ "h": "Überschrift", "ch": "<Kapitel-id>", "rows": [["links", "rechts"], …] }]` – **je Kapitel mindestens ein Block**
+(er ist auch die Merke-Karte im Crashkurs).
+
+## `plan` (Lernplan Tag für Tag)
+
+```json
+{ "d": "2026-12-05", "title": "Kapitel 3", "tasks": [
+  { "t": "Kapitel 3 lesen", "ch": "ausdauer" }, { "t": "Kapitel 3 üben", "unit": "ausdauer" } ] }
+```
+
+Sprung-Knöpfe: `ch` (Kapitel öffnen) · `unit` (Kapitel üben; `beg-<id>` = nur Begriffe) · `begriffe` · `all` · `exam` · `crash` · `sheet` · `fehler` (jeweils `true`).
+Pflicht: Tage aufsteigend, **letzter Tag = Klausurtag**, am Vorabend eine Aufgabe mit `crash: true`.
+Regeln für den Inhalt (Start sofort, Puffertag, andere Klausuren beachten): `docs/REGELN.md`, Abschnitt 2–3.
+
+## `items` (Checkliste der Lehrkraft, optional)
+
+`[{ "nr": "1", "title": "Wortlaut der Lehrkraft", "area": "Abschnitt", "paper": ["Heft-Aufgabe"] }]`
+Beim Hochladen entsteht daraus die Checkliste zum Abhaken auf der Klausur-Seite (nur wenn dort noch keine ist).
+
+## Technik
+
+`js/kurs-db.js` prüft (`KD.validate`), baut (`KD.build`) und meldet die Aufgaben bei `MK.GEN` an
+(Schlüssel `kd.<id>:beg_<Kap>`, `…:def_<Kap>`, `…:quiz_<Kap>`, `…:t_<Kap>_<Aufgabe>`).
+`LERNKURSE()` in `js/views-kurs.js` hängt die Datenbank-Kurse an; `kursOfFach(fach, klausurId)` wählt
+den Kurs zur Klausur. Ungültige Kurse werden übersprungen (Warnung in der Konsole), die App läuft weiter.

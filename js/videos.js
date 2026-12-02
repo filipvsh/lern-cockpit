@@ -33,6 +33,9 @@ const videoSeen = () => setting("videos_gesehen", {}) || {};
 /** Videos zu einer Klausur (Fach + passendes Thema, sonst alle des Fachs) */
 function videosFor(k) {
   const txt = (k.thema || "") + " " + topicsOfExam(k.id).filter(t => t.status !== "paused").map(t => t.title).join(" ");
+  const db = typeof KD !== "undefined" ? KD.fromSettings(STATE.settings).filter(c => c.klausur_id ? c.klausur_id === k.id : c.fach === k.fach) : [];
+  const own = db.map(c => ({ title: c.fach + ": " + c.title, videos: c.chapters.flatMap(ch => ch.vids).filter((v, i, a) => a.findIndex(x => x.id === v.id) === i) })).filter(s => s.videos.length);
+  if (own.length) return own;   // Kurs aus der Datenbank: genau seine Videos
   return VIDEO_SETS.filter(s => s.fach.test(k.fach) && (!s.thema || s.thema.test(txt)));
 }
 function videoProgress(k) { const all = videosFor(k).flatMap(s => s.videos); const seen = videoSeen(); return { n: all.length, seen: all.filter(v => seen[v.id]).length }; }

@@ -707,3 +707,38 @@ test("Englisch-Kurs Text analysis: Vokabeln eintippen, Stilmittel, Linking words
   assert.equal(EN.PLAN[EN.PLAN.length - 1].d, "2026-12-10");
   assert.ok(EN.CH.every(c => c.vids.every(x => /^[\w-]{11}$/.test(x.id))));
 });
+
+test("Kurse aus der Datenbank: Format prüfen, bauen, Aufgaben, Grafiken, Kurswahl", () => {
+  const KD = require("../js/kurs-db.js"); const MKK = require("../js/mathekurs.js"); const fs = require("node:fs"), path = require("node:path");
+  const raw = JSON.parse(fs.readFileSync(path.join(__dirname, "kurs-beispiel.json"), "utf8"));
+  assert.deepEqual(KD.validate(raw), [], "Beispielkurs ist gültig");
+  const c = KD.build(raw);
+  assert.equal(c.id, "beispiel-bio"); assert.equal(c.qf, c.id); assert.ok(c.terms && c.db); assert.equal(c.unit("zelle"), "ku:beispiel-bio:zelle"); assert.equal(c.termKey("diff"), "kd.beispiel-bio:beg_diff");
+  const keys = new Set(c.chapters.flatMap(ch => ch.keys).concat(c.examKeys.flat(), c.blitzKeys)); assert.ok(keys.size >= 9);
+  let s = 5; const rng = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  keys.forEach(k => { assert.ok(MKK.GEN[k], "Generator " + k); for (let i = 0; i < 15; i++) { const t = MKK.make(k, i % 3, rng, []); assert.ok(t.prompt && !/\{|NaN|undefined/.test(t.prompt + t.steps.join(" ")), k);
+    const sol = t.kind === "chip" ? t.answer : t.kind === "word" ? t.answer[0] : String(t.answer).replace(".", ","); assert.ok(MKK.check(t, sol), k + " eigene Lösung"); } });
+  const v = MKK.make("kd.beispiel-bio:t_zelle_vergr", 1, rng, []); assert.equal(v.kind, "num"); assert.ok([20, 40, 50, 60, 100, 150, 200, 400, 600].includes(v.answer), "Zufallszahlen eingesetzt");
+  assert.ok(MKK.exam(rng, [], c.examKeys).length >= 6, "Probe-Klausur"); assert.deepEqual(c.crSheet, { zelle: [0], diff: [1] });
+  const gf = c.chapters.flatMap(ch => ch.sec).map(x => x.gfx || "").join(""); assert.ok((gf.match(/<svg/g) || []).length === 4 && !/NaN|undefined/.test(gf), "Fließdiagramm, Balken, Graph, Skizze"); assert.equal(c.sheetFigs.length, 1);
+  assert.ok(c.chapters.every(ch => ch.sec.every(x => !x.svg)), "rohes SVG wird nie direkt angezeigt");
+  // Rechenausdrücke
+  assert.equal(KD.expr("2x^2 - 3(x+1)", { x: 3 }), 6); assert.equal(KD.expr("sqrt(16) + max(1, 2)"), 6); assert.equal(KD.fill("{a} · {b} = {a*b/2}", { a: 3, b: 5 }), "3 · 5 = 7,5");
+  assert.throws(() => KD.expr("alert(1)")); assert.throws(() => KD.expr("constructor")); assert.throws(() => KD.expr("1 +"));
+  // Unsichere Skizzen werden abgelehnt
+  ["<svg><script>alert(1)</script></svg>", '<svg onload="x()"></svg>', '<svg><a href="https://x"><text>x</text></a></svg>', "<svg><foreignObject></foreignObject></svg>", '<svg><image href="x"/></svg>', "<div>x</div>", '<svg><rect style="fill:url(https://x)"/></svg>']
+    .forEach(x => assert.equal(KD.cleanSvg(x), "", x));
+  assert.ok(KD.cleanSvg('<svg viewBox="0 0 10 10"><rect width="5" height="5" fill="#f00"/></svg>').startsWith('<svg class="eks"'));
+  // Fehlerhafte Kurse: klare Meldungen statt Absturz
+  const bad = JSON.parse(JSON.stringify(raw)); bad.chapters[0].terms = []; bad.plan[3].d = "2027-03-13"; bad.chapters[1].vids = [{ id: "kurz", t: "x" }]; bad.plan[0].tasks[0].ch = "gibtsnicht";
+  const errs = KD.validate(bad).join(" | "); assert.ok(/terms/.test(errs) && /Klausurtag/.test(errs) && /vids/.test(errs) && /gibtsnicht/.test(errs), errs);
+  assert.throws(() => KD.build(bad)); assert.deepEqual(KD.validate(null), ["Kein Kurs-Objekt"]);
+  // Aus den Einstellungen: kaputte und abgeschaltete Kurse werden übersprungen, gültige gemerkt
+  const warn = console.warn; console.warn = () => {};
+  const st = { kursdb_a: raw, kursdb_b: bad, kursdb_c: Object.assign({}, raw, { id: "aus-kurs", aus: true }), anderes: 1 };
+  const list = KD.fromSettings(st); console.warn = warn; assert.equal(list.length, 1); assert.equal(KD.fromSettings(st)[0], list[0], "gemerkt");
+  // Kurswahl: nächste Klausur vor fest eingebautem Kurs, vergangene zuletzt; Klausur-Bindung
+  const fix = { id: "fest", fach: "Biologie" }, alt = { id: "alt", fach: "Biologie", datum: "2026-01-10", klausur_id: "k1" }, neu = { id: "neu", fach: "Biologie", datum: "2027-03-12", klausur_id: "k2" };
+  assert.equal(KD.choose([fix, alt, neu], "Biologie", "2026-12-02").id, "neu"); assert.equal(KD.choose([fix, alt], "Biologie", "2026-12-02").id, "fest"); assert.equal(KD.choose([alt], "Biologie", "2026-12-02").id, "alt");
+  assert.equal(KD.choose([fix, alt, neu], "Biologie", "2026-12-02", "k1").id, "alt"); assert.equal(KD.choose([fix, neu], "Biologie", "2026-12-02", "k3").id, "fest"); assert.equal(KD.choose([neu], "Chemie", "2026-12-02"), null);
+});

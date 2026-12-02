@@ -1,0 +1,57 @@
+{
+  "v": 1,
+  "id": "beispiel-bio",
+  "fach": "Biologie",
+  "klausur_id": null,
+  "datum": "2027-03-12",
+  "title": "Zelle & Diffusion",
+  "sub": "Biologie EF · Beispielkurs für das Datenformat",
+  "termLabel": "Fachbegriffe",
+  "chapters": [
+    {
+      "id": "zelle", "ico": "🔬", "title": "Aufbau der Zelle", "short": "Zelle",
+      "goal": "Du benennst die Zellorganellen und erklärst ihre Aufgaben.", "nrs": ["1"],
+      "sec": [
+        { "h": "Tier- und Pflanzenzelle", "t": "Beide haben **Zellkern**, **Mitochondrien** und **Zellmembran**. Nur die Pflanzenzelle hat **Zellwand**, **Chloroplasten** und **Vakuole**.",
+          "tbl": [["Organell", "Aufgabe"], ["Zellkern", "Steuerzentrale, enthält die DNA"], ["Mitochondrium", "Zellatmung: Energie (ATP)"], ["Chloroplast", "Fotosynthese"]],
+          "tip": "Merke: **Mito = Kraftwerk**, **Chloro = Solarzelle**." },
+        { "h": "Vom Licht zum Zucker", "flow": [["Licht trifft das Blatt", "Chloroplasten fangen die Energie ein"], "Wasser + Kohlenstoffdioxid", ["Traubenzucker + Sauerstoff", "Fotosynthese"]], "merk": true },
+        { "h": "Größenvergleich", "bars": [["Bakterium", 2, "2 µm"], ["Tierzelle", 20, "20 µm"], ["Pflanzenzelle", 100, "100 µm"]], "barsTitle": "Typische Größe" },
+        { "h": "Beispiel: Vergrößerung", "ex": { "q": "Ein Objektiv vergrößert 40-fach, das Okular 10-fach. Wie groß ist die Gesamtvergrößerung?", "steps": ["Gesamt = Objektiv · Okular", "40 · 10 = 400"], "a": "400-fach" } }
+      ],
+      "terms": [["Zellkern", "Steuerzentrale der Zelle, enthält die Erbinformation", "Nukleus"], ["Mitochondrium", "Ort der Zellatmung, liefert Energie"], ["Chloroplast", "Ort der Fotosynthese in Pflanzenzellen"], ["Vakuole", "großer Zellsaftraum der Pflanzenzelle"], ["Zellmembran", "dünne Hülle, die jede Zelle begrenzt"]],
+      "quiz": [["Was hat nur die Pflanzenzelle?", "Zellwand und Chloroplasten", ["Zellkern", "Mitochondrien", "Zellmembran"], "Zellwand, Chloroplasten, Vakuole"], ["Wo findet die Zellatmung statt?", "im Mitochondrium", ["im Zellkern", "in der Vakuole"], "Mito = Kraftwerk"], ["Was enthält der Zellkern?", "die DNA", ["Chlorophyll", "Zellsaft"], "Erbinformation"]],
+      "tasks": [
+        { "id": "vergr", "type": "num", "q": "Objektiv {a}-fach, Okular {b}-fach. Gesamtvergrößerung?", "ask": "…-fach", "a": "a*b", "vars": { "a": { "pick": [4, 10, 40] }, "b": { "pick": [5, 10, 15] } }, "rule": "Gesamt = Objektiv · Okular", "steps": ["{a} · {b} = {a*b}"] },
+        { "id": "kraft", "type": "word", "q": "Wie heißt das „Kraftwerk“ der Zelle?", "ask": "Organell", "a": ["Mitochondrium", "Mitochondrien"] },
+        { "id": "pfl", "type": "chip", "q": "Welche Zelle hat eine Zellwand?", "a": "Pflanzenzelle", "wrong": ["Tierzelle", "keine von beiden"], "steps": ["Nur Pflanzenzellen haben eine Zellwand."] }
+      ],
+      "pit": ["Zellwand und Zellmembran verwechselt.", "Mitochondrien auch in Pflanzenzellen – nicht vergessen."],
+      "vids": []
+    },
+    {
+      "id": "diff", "ico": "💧", "title": "Diffusion und Osmose", "short": "Diffusion",
+      "goal": "Du erklärst Diffusion und Osmose mit dem Teilchenmodell.", "nrs": ["2"],
+      "sec": [
+        { "h": "Diffusion", "t": "Teilchen verteilen sich von selbst **vom Ort hoher zum Ort niedriger Konzentration**, bis sie gleich verteilt sind.", "f": "hohe Konzentration → niedrige Konzentration" },
+        { "h": "Tempo und Temperatur", "t": "Je wärmer, desto schneller bewegen sich die Teilchen.", "plot": { "fns": [{ "f": "0.5x+1", "label": "Tempo" }], "x": [0, 10], "xl": "Temperatur", "yl": "Tempo", "title": "Je wärmer, desto schneller" } },
+        { "h": "Skizze", "svg": "<svg viewBox=\"0 0 200 60\"><rect x=\"5\" y=\"5\" width=\"190\" height=\"50\" rx=\"8\" class=\"e-b1\"/><circle cx=\"40\" cy=\"30\" r=\"6\" class=\"e-epi\"/><text x=\"100\" y=\"34\" text-anchor=\"middle\" class=\"e-t\">Teilchen wandern</text></svg>" }
+      ],
+      "terms": [["Diffusion", "selbstständige Durchmischung von Teilchen entlang des Konzentrationsgefälles"], ["Osmose", "Diffusion von Wasser durch eine halbdurchlässige Membran"], ["Konzentration", "Anzahl gelöster Teilchen pro Volumen"], ["Plasmolyse", "Zellinhalt löst sich bei Wasserverlust von der Zellwand"]],
+      "quiz": [["In welche Richtung diffundieren Teilchen?", "von hoher zu niedriger Konzentration", ["von niedriger zu hoher Konzentration", "gar nicht"], "Konzentrationsgefälle"], ["Was wandert bei der Osmose?", "Wasser", ["Salz", "Zucker"], "nur Wasser passt durch die Membran"], ["Was beschleunigt die Diffusion?", "höhere Temperatur", ["niedrigere Temperatur", "Dunkelheit"], "Teilchen bewegen sich schneller"]],
+      "pit": ["Osmose und Diffusion gleichgesetzt.", "Richtung des Wassers vertauscht."],
+      "vids": []
+    }
+  ],
+  "sheet": [
+    { "h": "Zelle", "ch": "zelle", "rows": [["Zellkern", "DNA, Steuerung"], ["Mitochondrium", "Zellatmung"], ["nur Pflanze", "Zellwand, Chloroplasten, Vakuole"]] },
+    { "h": "Diffusion & Osmose", "ch": "diff", "rows": [["Diffusion", "hoch → niedrig"], ["Osmose", "Wasser durch Membran"]] }
+  ],
+  "plan": [
+    { "d": "2027-03-09", "title": "Zelle", "tasks": [{ "t": "Kapitel 1 lesen", "ch": "zelle" }, { "t": "Kapitel 1 üben", "unit": "zelle" }] },
+    { "d": "2027-03-10", "title": "Diffusion", "tasks": [{ "t": "Kapitel 2 lesen", "ch": "diff" }, { "t": "Fachbegriffe – 10 Minuten", "begriffe": true }] },
+    { "d": "2027-03-11", "title": "Vorabend: Crashkurs", "tasks": [{ "t": "Crashkurs", "crash": true }, { "t": "Probe-Klausur", "exam": true }, { "t": "Merkblatt lesen", "sheet": true }] },
+    { "d": "2027-03-12", "title": "Klausurtag", "tasks": [{ "t": "Morgens 10 Min. Merkblatt" }] }
+  ],
+  "items": [{ "nr": "1", "title": "Zellorganellen benennen und Aufgaben erklären", "paper": ["Zelle beschriften (Heft)"] }, { "nr": "2", "title": "Diffusion und Osmose erklären" }]
+}

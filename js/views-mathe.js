@@ -27,6 +27,7 @@ const mkCo = () => ROUTE.query.f && typeof LERNKURSE === "function" ? LERNKURSE(
 const mkPh = () => !!mkCo();
 const mkQf = () => mkCo() ? "?f=" + mkCo().qf : "";
 function mkUnit(id) {
+  if (typeof LERNKURSE === "function") LERNKURSE();   // meldet die Aufgaben der Datenbank-Kurse an
   if (String(id).startsWith("crash:") && typeof kursById === "function") { const ps = id.split(":"); const cid = ps.length > 2 ? ps[1] : "physik", chid = ps[ps.length - 1]; const c = kursById(cid); const ch = c && c.chapters.find(x => x.id === chid);
     return ch && { id, keys: chKeys(c, ch), title: "Crashkurs · " + ch.short, ico: "🚀", back: "#/kurs/" + cid + "?k=crash", fach: c.fach, kc: true, crash: chid, cid, n: 8 }; }
   if (String(id).startsWith("ku:") && typeof kursById === "function") { const [, cid, what] = id.split(":"); const c = kursById(cid); if (!c) return null;
@@ -53,7 +54,7 @@ V.mathe = () => {
   if (ROUTE.sub === "test") return mkExam();
   if (ROUTE.sub === "blitz") return mkBlitz();
   if (ROUTE.sub === "physik") { location.replace("#/kurs/physik"); return ""; }
-  if (ROUTE.query.run && MKR && MKR.topic === ROUTE.sub) return mkRun();
+  if (ROUTE.query.run && MKR && MKR.topic === ROUTE.sub && mkUnit(MKR.topic)) return mkRun();
   if (ROUTE.sub.startsWith("ck-") && MC.item(ROUTE.sub.slice(3))) return ckPage(MC.item(ROUTE.sub.slice(3)));
   const t = mkTopic();
   if (!t) return mkHome();
