@@ -33,7 +33,9 @@ const old = (await api("GET", "einstellungen?select=key,updated&key=eq." + encod
 if (dry) { console.log("Nur geprüft – nichts geschrieben. " + (old ? "Kurs existiert schon (Stand " + old.updated + ") und würde ersetzt." : "Kurs wäre neu.")); process.exit(0); }
 await upsert(key, raw);
 const back = (await api("GET", "einstellungen?select=value&key=eq." + encodeURIComponent(key)))[0];
-if (!back || JSON.stringify(back.value) !== JSON.stringify(raw)) { console.error("FEHLER: Kurs steht nicht wie gesendet in der Datenbank"); process.exit(1); }
+// jsonb sortiert die Schlüssel um – deshalb mit sortierten Schlüsseln vergleichen
+const canon = x => JSON.stringify(x, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(q => [q, v[q]])) : v);
+if (!back || canon(back.value) !== canon(raw)) { console.error("FEHLER: Kurs steht nicht wie gesendet in der Datenbank"); process.exit(1); }
 console.log((old ? "Ersetzt" : "Neu eingetragen") + ": " + key + " · " + course.chapters.length + " Kapitel");
 
 // Checkliste zum Abhaken (nur wenn noch keine da ist – Filips Haken werden nie überschrieben)
