@@ -62,6 +62,9 @@ node tools/kurs-hochladen.mjs <kurs.json>     # eintragen + zurücklesen + Check
 - `pit` (mind. 2): typische Fehler in der Klausur.
 - `vids`: `[{ "id": "<11-stellige YouTube-ID>", "t": "Titel (Kanal)" }]` – nur geprüfte IDs, sonst leer lassen.
 
+Aus den `terms` entstehen automatisch vier Lernmodi auf der Begriffe-Seite (`js/kurs-begriffe.js`, seit Version 41):
+Eintippen, Karteikarten, Zuordnen und „Nur die schweren“. Der Stand der drei neuen Modi liegt nur auf dem Gerät.
+
 ## `sheet` (Merkblatt)
 
 `[{ "h": "Überschrift", "ch": "<Kapitel-id>", "rows": [["links", "rechts"], …] }]` – **je Kapitel mindestens ein Block**

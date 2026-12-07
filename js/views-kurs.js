@@ -41,7 +41,7 @@ V.kurs = () => {
   if (k === "merkblatt") return kuSheet(c);
   if (k === "videos") return kuVideos(c);
   if (k === "crash") return crView(c);
-  if (k === "begriffe" && c.terms) return kuTerms(c);
+  if (k === "begriffe" && c.terms) return ROUTE.query.m ? KB.view(c, ROUTE.query.m) : kuTerms(c);
   const ch = c.chapters.find(x => x.id === k);
   return ch ? kuChapter(c, ch) : kuHome(c);
 };
@@ -67,7 +67,7 @@ function kuHome(c) {
     '<a class="ku-tool" href="#/kurs/' + c.id + '?k=videos"><span>🎬</span><b>Videos</b><small>' + vs + ' von ' + vids.length + ' gesehen</small></a>' +
     '<a class="ku-tool" href="' + c.exam + '"><span>📝</span><b>Probe-Klausur</b><small>ohne Hilfe, mit Note' + (last ? ' · zuletzt ' + esc(last.note) : '') + '</small></a>' +
     '<a class="ku-tool" href="' + c.blitz + '"><span>⚡</span><b>Blitz</b><small>60 Sekunden</small></a>' +
-    (c.terms ? '<a class="ku-tool" href="#/kurs/' + c.id + '?k=begriffe"><span>🔤</span><b>' + kuTL(c) + '</b><small>' + c.chapters.reduce((a, ch) => a + (ch.terms || []).length, 0) + ' Begriffe · lernen & eintippen</small></a>' : '') +
+    (c.terms ? '<a class="ku-tool" href="#/kurs/' + c.id + '?k=begriffe"><span>🔤</span><b>' + kuTL(c) + '</b><small>' + c.chapters.reduce((a, ch) => a + (ch.terms || []).length, 0) + ' Begriffe · Karten, Zuordnen, Eintippen</small></a>' : '') +
     (ex && c.items ? '<a class="ku-tool" href="#/klausur/' + esc(ex.id) + '?tab=checkliste"><span>✅</span><b>Checkliste</b><small>Lehrer-Liste + Probeklausur-Lösungen</small></a>' : '') +
     (typeof fehlerOf === "function" && fehlerOf(c.fach).length ? '<a class="ku-tool" href="#/fehler?fach=' + encodeURIComponent(c.fach) + '"><span>📕</span><b>Fehlerheft</b><small>' + fehlerOf(c.fach).length + ' Fehler üben</small></a>' : '') + '</div>';
   const path = '<h2 class="fa-sec">Kapitel</h2><div class="ku-path">' + c.chapters.map((ch, i) => { const r = !!rd[c.id + ":" + ch.id], p = ps[i], done = r && p >= MK_DONE;
@@ -211,7 +211,8 @@ function kuTerms(c) {
   const p = MK.progressKeys(c.chapters.map(ch => c.termKey(ch.id)), mkStats());
   return '<a class="backlink" href="#/kurs/' + c.id + '">' + ICO.back + 'Lernkurs ' + esc(c.title) + '</a>' + pageHead("🔤 " + kuTL(c) + ": " + c.title, { sub: all.length + " Begriffe · " + p + " % sicher · Erklärung lesen → Begriff eintippen. Groß/klein und Umlaute sind egal, ein kleiner Tippfehler wird verziehen." }) +
     '<button class="btn primary lg wide dr-go" data-mkstart="ku:' + c.id + ':begriffe">' + ICO.play + '' + kuTL(c) + '-Trainer: 10 abfragen</button>' + modeSeg("ma") + '<p class="t-sub" style="margin:-6px 0 14px">Leicht = mit Anfangsbuchstabe und Länge als Hilfe.</p>' +
-    c.chapters.filter(ch => ch.terms).map((ch, i) => '<div class="card ku-sec"><div class="km-row-h"><h2 style="margin:0">' + ch.ico + ' ' + esc(ch.short) + '</h2><button class="btn sm" data-mkstart="ku:' + c.id + ':beg-' + ch.id + '">▶ nur diese</button></div><div class="ku-tw"><table class="ku-tbl ku-gl">' +
+    '<h2 class="t-sub" style="margin:4px 0 8px">Weitere Lernmodi</h2>' + KB.tools(c) +
+    c.chapters.filter(ch => ch.terms).map((ch, i) => '<div class="card ku-sec"><div class="km-row-h"><h2 style="margin:0">' + ch.ico + ' ' + esc(ch.short) + '</h2><span style="display:flex;gap:6px"><a class="btn sm" href="#/kurs/' + c.id + '?k=begriffe&m=karten&ch=' + ch.id + '">🃏 Karten</a><button class="btn sm" data-mkstart="ku:' + c.id + ':beg-' + ch.id + '">▶ eintippen</button></span></div><div class="ku-tw"><table class="ku-tbl ku-gl">' +
       ch.terms.map(t => '<tr><th>' + esc(t[0]) + '</th><td>' + esc(t[1]) + '</td></tr>').join("") + '</table></div></div>').join("");
 }
 /* ---------- Magnituden-Rechner ---------- */
@@ -230,7 +231,7 @@ function bindMagLab(el) {
 
 function bindKurs() {
   const c = kursById(ROUTE.sub || ""); if (!c) return;
-  bindModeSeg(); bindVideos();
+  bindModeSeg(); bindVideos(); KB.bind(c);
   if (ROUTE.query.k === "crash" && ROUTE.query.s) document.body.classList.add("focus");
   document.querySelectorAll("[data-mkstart]").forEach(b => b.onclick = () => mkStart(b.dataset.mkstart));
   document.querySelectorAll(".ku-lab").forEach(el => (JSON.parse(el.dataset.lab).type === "mag" ? bindMagLab : bindKuLab)(el));
