@@ -713,6 +713,9 @@ test("Kurse aus der Datenbank: Format prüfen, bauen, Aufgaben, Grafiken, Kurswa
   const raw = JSON.parse(fs.readFileSync(path.join(__dirname, "kurs-beispiel.json"), "utf8"));
   assert.deepEqual(KD.validate(raw), [], "Beispielkurs ist gültig");
   const c = KD.build(raw);
+  { const r2 = JSON.parse(JSON.stringify(raw)), t0 = r2.chapters[0].terms; r2.chapters[0].sec[0].drill = [t0[1][0]]; r2.chapters[0].sec[1].drill = 2;
+    const c2 = KD.build(r2); assert.deepEqual(c2.chapters[0].sec[0].drill, [{ d: t0[1][1], a: [t0[1][0]].concat(t0[1].slice(2)) }]); assert.equal(c2.chapters[0].sec[1].drill.length, 2);
+    r2.chapters[0].sec[0].drill = ["gibt es nicht"]; assert.ok(/drill/.test(KD.validate(r2).join(" "))); }
   assert.equal(c.id, "beispiel-bio"); assert.equal(c.qf, c.id); assert.ok(c.terms && c.db); assert.equal(c.unit("zelle"), "ku:beispiel-bio:zelle"); assert.equal(c.termKey("diff"), "kd.beispiel-bio:beg_diff");
   const keys = new Set(c.chapters.flatMap(ch => ch.keys).concat(c.examKeys.flat(), c.blitzKeys)); assert.ok(keys.size >= 9);
   let s = 5; const rng = () => (s = (s * 16807) % 2147483647) / 2147483647;

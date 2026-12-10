@@ -1191,6 +1191,9 @@ a.ku-crash-card{display:flex;align-items:center;gap:14px;margin:12px 0;color:var
 .ku-figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.ku-figs .ku-fig{margin:0;max-width:none}
 .ku-matrix{max-width:720px;display:grid;grid-template-columns:110px repeat(3,minmax(0,1fr));gap:6px;align-items:center;margin:8px 0}.ku-matrix>b{text-align:center;font-size:13px}.ku-matrix .ku-mr{text-align:left;font-size:13px}.ku-matrix .phf{border:1px solid var(--line);border-radius:8px}
 @media (max-width:560px){.ku-matrix{grid-template-columns:70px repeat(3,minmax(0,1fr))}.ku-matrix .ku-mr{font-size:11px}}
+.ku-dr{background:#EEF3FF;border:1px solid #C7D7FE;border-radius:var(--r-md);padding:12px 14px;margin:12px 0}.ku-drh{display:flex;justify-content:space-between;gap:8px;font-size:12px;font-weight:700;color:#1E3A8A;margin-bottom:6px}.ku-drq{font-weight:600;line-height:1.5;margin-bottom:10px}
+.ku-drf{display:flex;gap:8px}.ku-drf input{flex:1;min-width:0;font:inherit;font-size:16px;padding:10px 12px;border:1.5px solid #C7D7FE;border-radius:10px;background:#fff;color:inherit}.ku-drf input.ok{border-color:#15803D;background:#F0FDF4}.ku-drf input.no{border-color:#B91C1C;background:#FEF2F2}
+.ku-drfb{min-height:22px;margin-top:8px;font-size:14.5px;line-height:1.45}.ku-drfb.ok{color:#15803D}.ku-drfb.no{color:#B91C1C}.ku-drtip{font:inherit;font-size:13px;color:var(--accent);background:none;border:0;padding:4px 0;cursor:pointer}
 .ku-ex{background:#FFFBEB;border:1px solid #FDE68A;border-radius:var(--r-md);padding:12px 14px;margin:12px 0}.ku-exh{font-size:12px;font-weight:700;color:#92400E;margin-bottom:6px}.ku-exq{font-weight:600;line-height:1.55}
 .ku-steps{margin:8px 0;padding-left:22px;line-height:1.7;font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:14.5px}.ku-steps li{animation:kuIn .25s var(--ease-out)}@keyframes kuIn{from{opacity:0;transform:translateY(-3px)}to{opacity:1}}
 .ku-exa{background:#fff;border-radius:8px;padding:8px 10px;margin-top:6px}.ku-exb{display:flex;gap:8px;margin-top:8px}
@@ -1246,7 +1249,7 @@ a.ku-crash-card{display:flex;align-items:center;gap:14px;margin:12px 0;color:var
 /* =====================================================================
    LERN-COCKPIT · Core (Schulorganisation, gemeinsame Helfer)
    ===================================================================== */
-const APP_VERSION="42";   // bei jedem Update erhöhen – gleich wie CACHE in sw.js (Test prüft das), unten auf der Startseite sichtbar
+const APP_VERSION="43";   // bei jedem Update erhöhen – gleich wie CACHE in sw.js (Test prüft das), unten auf der Startseite sichtbar
 /* ---------- SUPABASE ---------- */
 const SB_URL="https://tafksekafwihvrwxxzdh.supabase.co";
 const SB_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRhZmtzZWthZndpaHZyd3h4emRoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgzNjYxNjAsImV4cCI6MjEwMzk0MjE2MH0.25GTHOHZikQAIKkk7SCtBLHyc3fX9KWMNC6RBFJ0dXQ";

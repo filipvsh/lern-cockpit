@@ -47,6 +47,7 @@ node tools/kurs-hochladen.mjs <kurs.json>     # eintragen + zurücklesen + Check
 | `plot` | Funktionsgraph: `{ "fns": ["x^2", {"f": "2x+1", "label": "g"}], "x": [-3, 3], "y": [-1, 9], "xl", "yl", "title", "marks": [{"x","y","label"}] }` |
 | `svg` | eigene Skizze (nur Formen und Text; keine Links, Skripte, Bilder). `viewBox` ca. 420 breit, Schrift über Klassen `e-t` (fett), `e-s` (klein), Kästen `e-b1/2/3`, Pfeile `e-ar` |
 | `ex` | Beispiel zum Aufdecken: `{ "q", "steps": [ … ], "a" }` |
+| `drill` | Begriffe des Kapitels **direkt im Abschnitt eintippen** (Erklärung → Begriff, sofort richtig/falsch, Falsches kommt noch mal): `true` = alle, Zahl = die ersten n, oder Liste `["Begriff", …]` aus `terms` (seit Version 43) |
 | `tip` | 💡 Tipp / Eselsbrücke |
 | `merk: true` | Grafik (flow/bars/svg) zusätzlich aufs Merkblatt |
 
