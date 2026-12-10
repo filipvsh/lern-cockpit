@@ -742,3 +742,54 @@ test("Kurse aus der Datenbank: Format prüfen, bauen, Aufgaben, Grafiken, Kurswa
   assert.equal(KD.choose([fix, alt, neu], "Biologie", "2026-12-02").id, "neu"); assert.equal(KD.choose([fix, alt], "Biologie", "2026-12-02").id, "fest"); assert.equal(KD.choose([alt], "Biologie", "2026-12-02").id, "alt");
   assert.equal(KD.choose([fix, alt, neu], "Biologie", "2026-12-02", "k1").id, "alt"); assert.equal(KD.choose([fix, neu], "Biologie", "2026-12-02", "k3").id, "fest"); assert.equal(KD.choose([neu], "Chemie", "2026-12-02"), null);
 });
+
+/* ---------- Taschenrechner (js/rechner.js) ---------- */
+const RK = require("../js/rechner.js");
+test("Rechner: Punkt vor Strich, Klammern, Komma und Punkt", () => {
+  assert.equal(RK.calc("2+3×4"), 14);
+  assert.equal(RK.calc("(2+3)*4"), 20);
+  assert.equal(RK.calc("1,5 + 2.5"), 4);
+  assert.equal(RK.calc("255 ÷ 4,5").toFixed(2), "56.67");
+  assert.equal(RK.calc("142,5 − 210"), -67.5);
+});
+test("Rechner: Potenzen und Vorzeichen wie in der Schule (−3² = −9, (−3)² = 9)", () => {
+  assert.equal(RK.calc("−3²"), -9);
+  assert.equal(RK.calc("(−3)²"), 9);
+  assert.equal(RK.calc("9×(−2)²+27×(−2)"), -18);
+  assert.equal(RK.calc("2^3^2"), 512);
+  assert.equal(RK.calc("2^−1"), 0.5);
+  assert.equal(RK.calc("−5×1,2²+5×1,2+2").toFixed(10), "0.8000000000");
+});
+test("Rechner: Wurzel, pq-Formel, π und stillschweigendes Mal", () => {
+  assert.equal(RK.calc("3+√(9−8)"), 4);
+  assert.equal(RK.calc("√16"), 4);
+  assert.equal(RK.calc("2π").toFixed(6), (2 * Math.PI).toFixed(6));
+  assert.equal(RK.calc("2(3+1)"), 8);
+  assert.equal(RK.calc("(1+2)(3+4)"), 21);
+  assert.equal(RK.calc("0,5+√(0,25+6)"), 3);
+});
+test("Rechner: Sinus/Kosinus in Bogenmaß und Grad, saubere Nullen", () => {
+  assert.equal(RK.calc("sin(π)"), 0);
+  assert.equal(RK.calc("cos(π)"), -1);
+  assert.equal(RK.calc("sin(90)", { deg: true }), 1);
+  assert.equal(RK.calc("cos(90)", { deg: true }), 0);
+  assert.equal(RK.calc("2×sin(π÷2)+5"), 7);
+  assert.throws(() => RK.calc("tan(90)", { deg: true }));
+});
+test("Rechner: Ans und Fehlermeldungen statt falscher Zahlen", () => {
+  assert.equal(RK.calc("Ans×2", { ans: 21 }), 42);
+  assert.throws(() => RK.calc("Ans+1"));
+  assert.throws(() => RK.calc("5÷0"));
+  assert.throws(() => RK.calc("√(−4)"));
+  assert.throws(() => RK.calc("(2+3"));
+  assert.throws(() => RK.calc("2+3)"));
+  assert.throws(() => RK.calc("2++"));
+  assert.throws(() => RK.calc("alert(1)"));
+  assert.throws(() => RK.calc("1,2,3"));
+});
+test("Rechner: Anzeige mit Komma und ohne Rundungsreste", () => {
+  assert.equal(RK.fmt(0.1 + 0.2), "0,3");
+  assert.equal(RK.fmt(-18), "−18");
+  assert.equal(RK.fmt(255 / 4.5), "56,66666667");
+  assert.equal(RK.fmt(1298), "1298");
+});
