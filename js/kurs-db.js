@@ -118,7 +118,8 @@
       ["ico", "title", "short", "goal"].forEach(k => { if (!isStr(ch[k])) E(w + k + " fehlt"); });
       if (!Array.isArray(ch.sec) || ch.sec.length < 2) E(w + "mindestens 2 Abschnitte (sec)");
       (ch.sec || []).forEach((s, j) => { const ws = w + "Abschnitt " + (j + 1) + ": "; if (!s || !isStr(s.h)) return E(ws + "Überschrift h fehlt");
-        if (!(s.t || s.f || s.tbl || s.flow || s.bars || s.plot || s.svg || s.ex)) E(ws + "ohne Inhalt");
+        if (!(s.t || s.f || s.tbl || s.flow || s.bars || s.plot || s.svg || s.ex || s.drill)) E(ws + "ohne Inhalt");
+        if (s.drill !== undefined && !(s.drill === true || (Number.isInteger(s.drill) && s.drill > 0) || (Array.isArray(s.drill) && s.drill.length && s.drill.every(n => isStr(n) && (ch.terms || []).some(t => Array.isArray(t) && t[0] === n))))) E(ws + "drill: true, Anzahl oder Liste von Begriffen dieses Kapitels");
         if (s.tbl && !(Array.isArray(s.tbl) && s.tbl.length >= 2 && s.tbl.every(r => Array.isArray(r) && r.length === s.tbl[0].length))) E(ws + "tbl: Zeilen gleich lang, erste Zeile = Kopf");
         if (s.ex && !(isStr(s.ex.q) && Array.isArray(s.ex.steps) && s.ex.steps.length && isStr(s.ex.a))) E(ws + "ex braucht q, steps[], a");
         if (s.flow && !(Array.isArray(s.flow) && s.flow.length >= 2)) E(ws + "flow: mindestens 2 Schritte");
@@ -160,7 +161,9 @@
     const errs = validate(raw); if (errs.length) throw new Error("Kurs „" + (raw && raw.id) + "“ ungültig: " + errs.join(" · "));
     const id = raw.id, px = "kd." + id + ":"; const G = {}; const figs = [];
     const chapters = raw.chapters.map(c => { const ch = Object.assign({ nrs: [] }, c, { termQ: c.termQ || raw.termQ, termAsk: c.termAsk || raw.termAsk, termRule: c.termRule || raw.termRule, defQ: c.defQ || raw.defQ });
-      ch.sec = c.sec.map(s => { const o = Object.assign({}, s); const g = gfx(s); delete o.svg; delete o.fig; delete o.figs; delete o.lab; delete o.matrix; if (g.html) o.gfx = g.html; if (s.merk) figs.push(...g.svgs); return o; });
+      ch.sec = c.sec.map(s => { const o = Object.assign({}, s); const g = gfx(s); delete o.svg; delete o.fig; delete o.figs; delete o.lab; delete o.matrix; if (g.html) o.gfx = g.html; if (s.merk) figs.push(...g.svgs);
+        if (s.drill) o.drill = (Array.isArray(s.drill) ? s.drill.map(n => c.terms.find(t => t[0] === n)) : s.drill === true ? c.terms : c.terms.slice(0, s.drill)).map(t => ({ d: t[1], a: [t[0]].concat(t.slice(2)) }));
+        return o; });
       EK.chapterGens(px, ch, G);
       const tk = (c.tasks || []).map((t, j) => { const k = px + "t_" + ch.id + "_" + (t.id || j); G[k] = taskGen(ch, t); return k; });
       ch.keys = [px + "beg_" + ch.id, px + "def_" + ch.id, px + "quiz_" + ch.id].concat(tk); ch.taskKeys = tk; ch.chipKeys = tk.filter((k, j) => c.tasks[j].type === "chip");

@@ -90,6 +90,7 @@ function kuSection(s, i) {
   if (s.fig) h += '<div class="ku-fig">' + PK.svg(s.fig) + '</div>';
   if (s.figs) h += '<div class="ku-figs">' + s.figs.map(f => '<div class="ku-fig">' + PK.svg(f) + '</div>').join("") + '</div>';
   if (s.lab) h += '<div class="ku-lab" data-lab=\'' + JSON.stringify(s.lab) + '\'></div>';
+  if (s.drill && s.drill.length) h += '<div class="ku-dr" data-dr="' + encodeURIComponent(JSON.stringify(s.drill)) + '"></div>';
   if (s.ex) h += '<div class="ku-ex"><div class="ku-exh">✏️ Beispiel – erst selbst auf Papier lösen, dann Schritt für Schritt aufdecken</div><div class="ku-exq">' + kuMd(s.ex.q) + '</div><ol class="ku-steps">' + s.ex.steps.map(x => '<li hidden>' + kuMd(x) + '</li>').join("") + '</ol><div class="ku-exa" hidden>Ergebnis: <b>' + kuMd(s.ex.a) + '</b></div><div class="ku-exb"><button class="btn sm primary" data-kustep>Nächster Schritt</button><button class="btn sm" data-kuall>Ganze Lösung</button></div></div>';
   if (s.tip) h += '<div class="ku-tip">💡 ' + kuMd(s.tip) + '</div>';
   return h + '</section>';
@@ -229,12 +230,45 @@ function bindMagLab(el) {
   draw();
 }
 
+/* ---------- Begriffe direkt im Kapitel eintippen (Baustein drill) ---------- */
+function bindKuDrill(el) {
+  let all; try { all = JSON.parse(decodeURIComponent(el.dataset.dr)); } catch (e) { return; }
+  if (!Array.isArray(all) || !all.length) return;
+  let queue, done, miss, cur, fb;
+  const mix = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
+  const finish = () => {
+    el.innerHTML = '<div class="ku-drh"><span>⌨️ Begriffe eintippen</span><span>fertig</span></div><div class="ku-drq">🎉 Alle ' + all.length + ' Begriffe richtig' + (miss ? ' – ' + miss + '-mal nachgebessert.' : ' – ohne Fehler!') + '</div><button type="button" class="btn sm" data-drre>Nochmal</button>';
+    el.querySelector("[data-drre]").onclick = () => start(true);
+  };
+  const draw = focus => {
+    el.innerHTML = '<div class="ku-drh"><span>⌨️ Begriff eintippen</span><span>' + (done + 1) + ' von ' + all.length + '</span></div><div class="ku-drq">' + esc(cur.d) + '</div>' +
+      '<form class="ku-drf"><input type="text" aria-label="Begriff" placeholder="Begriff …" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"><button class="btn primary" type="submit">Prüfen</button></form>' +
+      '<div class="ku-drfb" aria-live="polite"></div><button type="button" class="ku-drtip">Tipp: erster Buchstabe</button>';
+    const inp = el.querySelector("input"), out = el.querySelector(".ku-drfb"), btn = el.querySelector("button[type=submit]"), tip = el.querySelector(".ku-drtip");
+    tip.onclick = () => { out.className = "ku-drfb"; out.textContent = "Beginnt mit „" + cur.a[0][0] + "…“ (" + cur.a[0].length + " Zeichen)"; inp.focus({ preventScroll: true }); };
+    el.querySelector("form").onsubmit = ev => {
+      ev.preventDefault();
+      if (fb) return next(true);
+      if (!inp.value.trim()) return inp.focus({ preventScroll: true });
+      const ok = MK.check({ kind: "word", answer: cur.a }, inp.value);
+      if (ok) done++; else { miss++; queue.push(cur); }
+      fb = true; inp.readOnly = true; inp.classList.add(ok ? "ok" : "no"); tip.remove();
+      out.className = "ku-drfb " + (ok ? "ok" : "no"); out.innerHTML = (ok ? "✓ Richtig: " : "✗ Richtig wäre: ") + "<b>" + esc(cur.a[0]) + "</b>" + (ok ? "" : " – kommt gleich noch mal.");
+      btn.textContent = queue.length ? "Weiter" : "Fertig"; btn.focus({ preventScroll: true });
+    };
+    if (focus) inp.focus({ preventScroll: true });
+  };
+  const next = focus => { fb = false; cur = queue.shift(); if (!cur) return finish(); draw(focus); };
+  const start = focus => { queue = mix(all.slice()); done = 0; miss = 0; next(focus); };
+  start(false);
+}
 function bindKurs() {
   const c = kursById(ROUTE.sub || ""); if (!c) return;
   bindModeSeg(); bindVideos(); KB.bind(c);
   if (ROUTE.query.k === "crash" && ROUTE.query.s) document.body.classList.add("focus");
   document.querySelectorAll("[data-mkstart]").forEach(b => b.onclick = () => mkStart(b.dataset.mkstart));
   document.querySelectorAll(".ku-lab").forEach(el => (JSON.parse(el.dataset.lab).type === "mag" ? bindMagLab : bindKuLab)(el));
+  document.querySelectorAll(".ku-dr").forEach(bindKuDrill);
   document.querySelectorAll(".ku-ex").forEach(ex => {
     const lis = [...ex.querySelectorAll(".ku-steps li")], ans = ex.querySelector(".ku-exa"), bs = ex.querySelector("[data-kustep]"), ba = ex.querySelector("[data-kuall]");
     const fin = () => { ans.hidden = false; bs.remove(); ba.remove(); };
