@@ -81,16 +81,18 @@ function kuHome(c) {
 let KU_LAB = {};
 function kuSection(s, i) {
   let h = '<section class="card ku-sec"><h2><span class="ku-sn">' + (i + 1) + '</span>' + esc(s.h) + '</h2>';
+  if (s.top && s.gfx) h += s.gfx;
   if (s.t) h += '<p>' + kuMd(s.t) + '</p>';
   if (s.f) h += '<div class="ck-f ku-f">' + kuMd(s.f) + '</div>';
   if (s.tbl) h += '<div class="ku-tw"><table class="ku-tbl"><tr>' + s.tbl[0].map(x => '<th>' + kuMd(x) + '</th>').join("") + '</tr>' + s.tbl.slice(1).map(r => '<tr>' + r.map((x, j) => j ? '<td>' + kuMd(x) + '</td>' : '<th>' + kuMd(x) + '</th>').join("") + '</tr>').join("") + '</table></div>';
   if (s.matrix && typeof PK !== "undefined") h += PK.matrix();
-  if (s.gfx) h += s.gfx;
+  if (s.gfx && !s.top) h += s.gfx;
   if (s.svg) h += '<div class="ku-fig ku-ill">' + s.svg + '</div>';
   if (s.fig) h += '<div class="ku-fig">' + PK.svg(s.fig) + '</div>';
   if (s.figs) h += '<div class="ku-figs">' + s.figs.map(f => '<div class="ku-fig">' + PK.svg(f) + '</div>').join("") + '</div>';
   if (s.lab) h += '<div class="ku-lab" data-lab=\'' + JSON.stringify(s.lab) + '\'></div>';
   if (s.drill && s.drill.length) h += '<div class="ku-dr" data-dr="' + encodeURIComponent(JSON.stringify(s.drill)) + '"></div>';
+  if (s.frage) h += s.frage.map(q => '<div class="ku-fr" data-fr="' + encodeURIComponent(JSON.stringify(q)) + '"></div>').join("");
   if (s.ex) h += '<div class="ku-ex"><div class="ku-exh">✏️ Beispiel – erst selbst auf Papier lösen, dann Schritt für Schritt aufdecken</div><div class="ku-exq">' + kuMd(s.ex.q) + '</div><ol class="ku-steps">' + s.ex.steps.map(x => '<li hidden>' + kuMd(x) + '</li>').join("") + '</ol><div class="ku-exa" hidden>Ergebnis: <b>' + kuMd(s.ex.a) + '</b></div><div class="ku-exb"><button class="btn sm primary" data-kustep>Nächster Schritt</button><button class="btn sm" data-kuall>Ganze Lösung</button></div></div>';
   if (s.tip) h += '<div class="ku-tip">💡 ' + kuMd(s.tip) + '</div>';
   return h + '</section>';
@@ -109,8 +111,8 @@ function kuChapter(c, ch) {
   const nav = '<div class="ck-nav">' + (prev ? '<a class="btn" href="#/kurs/' + c.id + '?k=' + prev.id + '">← ' + esc(prev.short) + '</a>' : '<span></span>') + (next ? '<a class="btn" href="#/kurs/' + c.id + '?k=' + next.id + '">' + esc(next.short) + ' →</a>' : '<a class="btn" href="' + c.exam + '">📝 Probe-Klausur →</a>') + '</div>';
   return '<a class="backlink" href="#/kurs/' + c.id + '">' + ICO.back + 'Lernkurs ' + esc(c.title) + '</a>' +
     '<div class="ku-chhead"><div class="eyebrow">Kapitel ' + (i + 1) + ' von ' + c.chapters.length + '</div><h1 class="t-large">' + ch.ico + ' ' + esc(ch.title) + '</h1><div class="ku-goal">🎯 ' + esc(ch.goal) + '</div>' +
-    '<div class="ku-toc">' + ch.sec.map((s, j) => '<a href="#" data-kutoc="' + j + '">' + (j + 1) + '. ' + esc(s.h.replace(/^🔬 /, "")) + '</a>').join("") + (ch.terms ? '<a href="#" data-kutoc="terms">🔤 ' + kuTL(c) + '</a>' : '') + '<a href="#/kurs/' + c.id + '?k=merkblatt">📋 Merkblatt</a></div><button class="btn primary ku-mob" data-mkstart="' + c.unit(ch.id) + '">' + ICO.play + 'Direkt üben (' + p + ' % geübt)</button></div>' +
-    '<div class="ku-grid"><div class="ku-main">' + ch.sec.map(kuSection).join("") + kuTermSec(c, ch) + pit + heft + doneBox + nav + '</div><aside class="ku-side">' + practice + vids + ck + '</aside></div>';
+    '<div class="ku-toc">' + kuMain(ch).map((s, j) => '<a href="#" data-kutoc="' + j + '">' + (j + 1) + '. ' + esc(s.h.replace(/^🔬 /, "")) + '</a>').join("") + (kuMore(ch).length ? '<a href="#" data-kutoc="mehr">📚 Nachschlagen</a>' : '') + (ch.terms ? '<a href="#" data-kutoc="terms">🔤 ' + kuTL(c) + '</a>' : '') + '<a href="#/kurs/' + c.id + '?k=merkblatt">📋 Merkblatt</a></div><button class="btn primary ku-mob" data-mkstart="' + c.unit(ch.id) + '">' + ICO.play + 'Direkt üben (' + p + ' % geübt)</button></div>' +
+    '<div class="ku-grid"><div class="ku-main">' + kuMain(ch).map(kuSection).join("") + kuTermSec(c, ch) + pit + kuMoreHtml(ch) + heft + doneBox + nav + '</div><aside class="ku-side">' + practice + vids + ck + '</aside></div>';
 }
 
 /* ---------- Bewegungs-Labor (s-t, v-t, a-t live) ---------- */
@@ -162,7 +164,7 @@ const crUnit = (c, ch) => c.id === "physik" ? "crash:" + ch.id : "crash:" + c.id
 const crState = c => ((setting("kurs_crash", {}) || {})[c.id]) || {};
 async function crSave(cid, ch, r, n) { const all = Object.assign({}, setting("kurs_crash", {}) || {}); const m = Object.assign({}, all[cid] || {}); const old = m[ch];
   m[ch] = { r: Math.max(r, old ? old.r : 0), n, d: todayISO() }; all[cid] = m; await setSetting("kurs_crash", all); }
-const crSecs = ch => ch.sec.filter(s => !s.lab);
+const crSecs = ch => ch.sec.filter(s => !s.lab && !s.mehr);
 const crMin = ch => Math.round(crSecs(ch).length * 1.5) + 9;
 function crView(c) {
   const s = ROUTE.query.s; const ch = s && c.chapters.find(x => x.id === s);
@@ -230,6 +232,29 @@ function bindMagLab(el) {
   draw();
 }
 
+/* ---------- Lernweg und Nachschlage-Teil (Abschnitte mit mehr: true stehen eingeklappt am Kapitelende) ---------- */
+const kuMain = ch => ch.sec.filter(s => !s.mehr), kuMore = ch => ch.sec.filter(s => s.mehr);
+function kuMoreHtml(ch) {
+  const m = kuMore(ch), n = kuMain(ch).length; if (!m.length) return "";
+  return '<details class="ku-mehr"><summary><b>📚 Vertiefen und Nachschlagen</b><span>' + m.length + ' Abschnitte: Tabellen, Details, Musterlösungen, Schreibübungen – erst öffnen, wenn du die Schritte oben durch hast.</span></summary>' + m.map((s, j) => kuSection(s, n + j)).join("") + '</details>';
+}
+/* ---------- Mini-Frage direkt im Abschnitt (Baustein frage): Auswahl oder eintippen ---------- */
+function bindKuFrage(el) {
+  let q; try { q = JSON.parse(decodeURIComponent(el.dataset.fr)); } catch (e) { return; }
+  const typed = Array.isArray(q.a), right = typed ? q.a[0] : q.a;
+  const done = ok => '<div class="ku-drfb ' + (ok ? "ok" : "no") + '">' + (ok ? "✓ Richtig" + (typed ? ": <b>" + esc(right) + "</b>" : "") : "✗ Richtig ist: <b>" + esc(right) + "</b>") + (q.why ? '<br><span class="ku-frw">' + kuMd(q.why) + '</span>' : '') + '</div>' + (ok ? '' : '<button type="button" class="ku-drtip" data-frre>Nochmal versuchen</button>');
+  const draw = () => {
+    const opts = typed ? [] : [q.a].concat(q.wrong).map(x => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+    el.innerHTML = '<div class="ku-drh"><span>✋ Kurz prüfen</span></div><div class="ku-drq">' + kuMd(q.q) + '</div>' +
+      (typed ? '<form class="ku-drf"><input type="text" aria-label="Antwort" placeholder="Antwort …" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"><button class="btn primary" type="submit">Prüfen</button></form>'
+             : '<div class="ku-fro">' + opts.map(o => '<button type="button" class="ku-frb">' + esc(o) + '</button>').join("") + '</div>') + '<div class="ku-frr"></div>';
+    const out = el.querySelector(".ku-frr");
+    const end = ok => { out.innerHTML = done(ok); const re = out.querySelector("[data-frre]"); if (re) re.onclick = draw; };
+    if (typed) el.querySelector("form").onsubmit = ev => { ev.preventDefault(); const inp = el.querySelector("input"); if (inp.readOnly || !inp.value.trim()) return; const ok = MK.check({ kind: "word", answer: q.a }, inp.value); inp.readOnly = true; inp.classList.add(ok ? "ok" : "no"); el.querySelector("button[type=submit]").disabled = true; end(ok); };
+    else el.querySelectorAll(".ku-frb").forEach(b => b.onclick = () => { const ok = b.textContent === q.a; el.querySelectorAll(".ku-frb").forEach(x => { x.disabled = true; if (x.textContent === q.a) x.classList.add("ok"); }); if (!ok) b.classList.add("no"); end(ok); });
+  };
+  draw();
+}
 /* ---------- Begriffe direkt im Kapitel eintippen (Baustein drill) ---------- */
 function bindKuDrill(el) {
   let all; try { all = JSON.parse(decodeURIComponent(el.dataset.dr)); } catch (e) { return; }
@@ -268,14 +293,14 @@ function bindKurs() {
   if (ROUTE.query.k === "crash" && ROUTE.query.s) document.body.classList.add("focus");
   document.querySelectorAll("[data-mkstart]").forEach(b => b.onclick = () => mkStart(b.dataset.mkstart));
   document.querySelectorAll(".ku-lab").forEach(el => (JSON.parse(el.dataset.lab).type === "mag" ? bindMagLab : bindKuLab)(el));
-  document.querySelectorAll(".ku-dr").forEach(bindKuDrill);
+  document.querySelectorAll(".ku-dr").forEach(bindKuDrill); document.querySelectorAll(".ku-fr").forEach(bindKuFrage);
   document.querySelectorAll(".ku-ex").forEach(ex => {
     const lis = [...ex.querySelectorAll(".ku-steps li")], ans = ex.querySelector(".ku-exa"), bs = ex.querySelector("[data-kustep]"), ba = ex.querySelector("[data-kuall]");
     const fin = () => { ans.hidden = false; bs.remove(); ba.remove(); };
     bs.onclick = () => { const n = lis.find(l => l.hidden); if (n) n.hidden = false; if (!lis.some(l => l.hidden)) fin(); };
     ba.onclick = () => { lis.forEach(l => l.hidden = false); fin(); };
   });
-  document.querySelectorAll("[data-kutoc]").forEach(a => a.onclick = ev => { ev.preventDefault(); const s = a.dataset.kutoc === "terms" ? document.querySelector(".ku-terms") : document.querySelectorAll(".ku-sec")[+a.dataset.kutoc]; if (s) s.scrollIntoView({ behavior: "smooth", block: "start" }); });
+  document.querySelectorAll("[data-kutoc]").forEach(a => a.onclick = ev => { ev.preventDefault(); const s = a.dataset.kutoc === "terms" ? document.querySelector(".ku-terms") : a.dataset.kutoc === "mehr" ? document.querySelector(".ku-mehr") : document.querySelectorAll(".ku-main > .ku-sec")[+a.dataset.kutoc]; if (s && s.tagName === "DETAILS") s.open = true; if (s) s.scrollIntoView({ behavior: "smooth", block: "start" }); });
   const rd = document.getElementById("ku_read"); if (rd) rd.onchange = async () => { const m = Object.assign({}, kursRead()); const key = c.id + ":" + ROUTE.query.k; if (rd.checked) { m[key] = todayISO(); addXP(10); } else delete m[key]; await setSetting("kurs_gelesen", m); if (rd.checked) toast("✓ Kapitel gelesen – jetzt üben!"); };
   const pr = document.getElementById("ku_print"); if (pr) pr.onclick = () => window.print();
 }

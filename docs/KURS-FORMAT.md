@@ -48,8 +48,13 @@ node tools/kurs-hochladen.mjs <kurs.json>     # eintragen + zurücklesen + Check
 | `svg` | eigene Skizze (nur Formen und Text; keine Links, Skripte, Bilder). `viewBox` ca. 420 breit, Schrift über Klassen `e-t` (fett), `e-s` (klein), Kästen `e-b1/2/3`, Pfeile `e-ar` |
 | `ex` | Beispiel zum Aufdecken: `{ "q", "steps": [ … ], "a" }` |
 | `drill` | Begriffe des Kapitels **direkt im Abschnitt eintippen** (Erklärung → Begriff, sofort richtig/falsch, Falsches kommt noch mal): `true` = alle, Zahl = die ersten n, oder Liste `["Begriff", …]` aus `terms` (seit Version 43) |
+| `frage` | Mini-Frage(n) direkt im Abschnitt, sofort richtig/falsch: Auswahl `{ "q", "a": "richtig", "wrong": ["falsch", …], "why" }` oder eintippen/Lücke `{ "q", "a": ["Lösung", "Alternative"], "why" }`; eine oder eine Liste (seit Version 44) |
+| `top: true` | Grafik des Abschnitts **über** dem Text zeigen (seit Version 44) |
+| `mehr: true` | Abschnitt gehört nicht zum Lernweg: steht eingeklappt am Kapitelende unter „Vertiefen und Nachschlagen“ und fehlt im Crashkurs (seit Version 44) |
 | `tip` | 💡 Tipp / Eselsbrücke |
 | `merk: true` | Grafik (flow/bars/svg) zusätzlich aufs Merkblatt |
+
+**Aufbau eines Kapitels (seit 12/2026, Filips Wunsch):** kleine Schritte statt Text am Stück – ein Abschnitt = ein Bild oder ein Gedanke in höchstens 2–3 kurzen Sätzen, dann sofort `frage` oder `drill`. Erster Abschnitt „Darum geht's“, letzter „Das merkst du dir“. Alles Lange (Tabellen, Musterlösungen, Schreibübungen) mit `mehr: true`.
 
 - `terms` (mind. 4): `["Begriff", "Erklärung", "Alternative", …]` – werden **eingetippt**.
   Sprachen: `["englisches Wort", "deutsche Bedeutung"]`; ein Emoji vorn in der Erklärung macht es bildlicher (`"🎸 Gitarre"`).
