@@ -114,7 +114,7 @@ function kmTiles(k) {
   if (/Mathe/.test(k.fach)) out.push(T("mathe", "📐", "Mathe-Kurs", "Erklärungen + Übungen"));
   const co = typeof kursOfFach === "function" ? kursOfFach(k.fach, k.id) : null;
   if (co) { const crash = T("kurs-crash:" + co.id, "🚀", "Crashkurs", "alles in ca. 2 Std.: Input → Abfrage"), kurs = T("kurs:" + co.id, "📚", "Lernkurs", co.chapters.length + " Kapitel: Erklärung, " + (co.terms ? "Skizzen, Fachbegriffe" : "Graphen") + ", Üben");
-    out.push(...(daysUntil(k.datum) <= 2 ? [crash, kurs] : [kurs, crash]));
+    out.push(...(co.noCrash ? [kurs] : daysUntil(k.datum) <= 2 ? [crash, kurs] : [kurs, crash]));
     if (co.terms) out.push(T("kurs-terms:" + co.id, "🔤", co.termLabel || "Fachbegriffe", co.chapters.reduce((a, ch) => a + (ch.terms || []).length, 0) + " Begriffe · eintippen"));
     out.push(T("kurs-sheet:" + co.id, "📋", "Merkblatt", co.terms ? "alles Wichtige auf einer Seite" : "alle Formeln & Diagramme"), T("kurs-test:" + co.id, "📝", "Probe-Klausur", "mit Note")); }
   if (k.fach === "Französisch") out.push(T("drill", "👢", "Grammatik-Drill", "acheter, mettre, ce/cet …"), T("tab:grammatik", "📘", "Grammatik", "kurz erklärt"), T("tab:schreiben", "✍️", "Schreiben", "Texte mit Feedback"));
@@ -131,7 +131,7 @@ function kmRecommend(k) {
   const words = examVocab(k);
   // Letzter Abend vor der Physik-Klausur: Crashkurs (Input → Abfrage, ca. 2 Std.)
   const co = typeof kursOfFach === "function" ? kursOfFach(k.fach, k.id) : null;
-  if (co && daysUntil(k.datum) <= 1 && daysUntil(k.datum) >= 0) { const st = crState(co); const nx = co.chapters.find(x => !st[x.id]);
+  if (co && !co.noCrash && daysUntil(k.datum) <= 1 && daysUntil(k.datum) >= 0) { const st = crState(co); const nx = co.chapters.find(x => !st[x.id]);
     return nx ? { go: "kurs-crash:" + co.id, title: "Crashkurs: alles an einem Abend", sub: "Block " + (co.chapters.indexOf(nx) + 1) + " von " + co.chapters.length + ": " + nx.short + " – kurz Input, dann 8 Aufgaben" } : { go: "kurs-test:" + co.id, title: "Probe-Klausur", sub: "Crashkurs geschafft – jetzt testen, dann schlafen" }; }
   // Lernkurs mit Lernplan: heutige (oder nächste) Aufgabe
   if (co && co.terms && co.plan) { const day = co.plan.find(p => p.d === todayISO()) || co.plan.find(p => p.d > todayISO());

@@ -718,6 +718,11 @@ test("Kurse aus der Datenbank: Format prüfen, bauen, Aufgaben, Grafiken, Kurswa
     r2.chapters[0].sec[0].frage = { q: "Was?", a: "ja", wrong: ["nein"] }; r2.chapters[0].sec[1].frage = [{ q: "Lücke …", a: ["Wort", "Wörter"], why: "darum" }]; r2.chapters[0].sec[1].mehr = true;
     const c3 = KD.build(r2); assert.deepEqual(c3.chapters[0].sec[0].frage, [{ q: "Was?", a: "ja", wrong: ["nein"], why: undefined }]); assert.equal(c3.chapters[0].sec[1].frage[0].a[1], "Wörter"); assert.equal(c3.chapters[0].sec[1].mehr, true);
     r2.chapters[0].sec[1].frage = [{ q: "ohne falsche", a: "x" }]; assert.ok(/frage/.test(KD.validate(r2).join(" "))); delete r2.chapters[0].sec[1].frage;
+    r2.chapters[0].sec[0].ordnen = { q: "Ordne", items: ["a", "b", "c"] }; r2.chapters[0].sec[0].paare = { items: [["l1", "r1"], ["l2", "r2"]] }; r2.crash = false; r2.plan.forEach(p => p.tasks = p.tasks.filter(t => !t.crash).concat([{ t: "Begriffe lernen", lernen: r2.chapters[0].id }]));
+    assert.deepEqual(KD.validate(r2), []); const c4 = KD.build(r2); assert.equal(c4.noCrash, true); assert.equal(c4.chapters[0].sec[0].ordnen.items.length, 3);
+    r2.chapters[0].sec[0].ordnen = { q: "zu kurz", items: ["a"] }; assert.ok(/ordnen/.test(KD.validate(r2).join(" "))); delete r2.chapters[0].sec[0].ordnen;
+    { const mk = (p, a) => ({ kind: "word", prompt: p, answer: [a] }); const sp = MKK.spread([mk("1", "x"), mk("2", "x"), mk("3", "y"), mk("4", "z")]); assert.ok(sp.every((t, i) => !i || !MKK.sameTask(sp[i - 1], t)), "gleiche Lösung nie direkt hintereinander");
+      const KBm = require("../js/kurs-begriffe.js"); const T = ["a", "b", "c", "d"].map(t => ({ t })); assert.deepEqual(KBm.pack(T, { a: 3, b: 0, c: 2 }, 2).items.map(x => x.t), ["c", "b"]); assert.equal(KBm.pack(T, { a: 3, b: 3, c: 3, d: 3 }, 2).repeat, true); assert.equal(KBm.nextStage(1, true), 2); assert.equal(KBm.nextStage(0, false), 0); }
     r2.chapters[0].sec[0].drill = ["gibt es nicht"]; assert.ok(/drill/.test(KD.validate(r2).join(" "))); }
   assert.equal(c.id, "beispiel-bio"); assert.equal(c.qf, c.id); assert.ok(c.terms && c.db); assert.equal(c.unit("zelle"), "ku:beispiel-bio:zelle"); assert.equal(c.termKey("diff"), "kd.beispiel-bio:beg_diff");
   const keys = new Set(c.chapters.flatMap(ch => ch.keys).concat(c.examKeys.flat(), c.blitzKeys)); assert.ok(keys.size >= 9);

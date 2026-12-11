@@ -118,7 +118,9 @@
       ["ico", "title", "short", "goal"].forEach(k => { if (!isStr(ch[k])) E(w + k + " fehlt"); });
       if (!Array.isArray(ch.sec) || ch.sec.length < 2) E(w + "mindestens 2 Abschnitte (sec)");
       (ch.sec || []).forEach((s, j) => { const ws = w + "Abschnitt " + (j + 1) + ": "; if (!s || !isStr(s.h)) return E(ws + "Überschrift h fehlt");
-        if (!(s.t || s.f || s.tbl || s.flow || s.bars || s.plot || s.svg || s.ex || s.drill || s.frage)) E(ws + "ohne Inhalt");
+        if (!(s.t || s.f || s.tbl || s.flow || s.bars || s.plot || s.svg || s.ex || s.drill || s.frage || s.ordnen || s.paare)) E(ws + "ohne Inhalt");
+        if (s.ordnen !== undefined && !(s.ordnen && isStr(s.ordnen.q) && Array.isArray(s.ordnen.items) && s.ordnen.items.length >= 3 && s.ordnen.items.every(isStr))) E(ws + "ordnen: { q, items: [mind. 3, richtige Reihenfolge] }");
+        if (s.paare !== undefined && !(s.paare && Array.isArray(s.paare.items) && s.paare.items.length >= 2 && s.paare.items.length <= 6 && s.paare.items.every(p => Array.isArray(p) && p.length === 2 && p.every(isStr)))) E(ws + "paare: { q?, items: [[links, rechts], …] } mit 2–6 Paaren");
         if (s.frage !== undefined && ![].concat(s.frage).every(x => x && isStr(x.q) && (Array.isArray(x.a) ? x.a.length && x.a.every(isStr) : isStr(x.a) && Array.isArray(x.wrong) && x.wrong.length && x.wrong.every(isStr)))) E(ws + "frage: { q, a, wrong[] } (Auswahl) oder { q, a: [..] } (eintippen)");
         if (s.drill !== undefined && !(s.drill === true || (Number.isInteger(s.drill) && s.drill > 0) || (Array.isArray(s.drill) && s.drill.length && s.drill.every(n => isStr(n) && (ch.terms || []).some(t => Array.isArray(t) && t[0] === n))))) E(ws + "drill: true, Anzahl oder Liste von Begriffen dieses Kapitels");
         if (s.tbl && !(Array.isArray(s.tbl) && s.tbl.length >= 2 && s.tbl.every(r => Array.isArray(r) && r.length === s.tbl[0].length))) E(ws + "tbl: Zeilen gleich lang, erste Zeile = Kopf");
@@ -141,9 +143,9 @@
     const plan = Array.isArray(raw.plan) ? raw.plan : []; if (plan.length < 2) E("plan: Lernplan Tag für Tag fehlt");
     plan.forEach((p, n) => { const w = "plan Tag " + (n + 1) + ": "; if (!p || !isISO(p.d) || !isStr(p.title) || !Array.isArray(p.tasks) || !p.tasks.length) return E(w + "braucht d (JJJJ-MM-TT), title, tasks[]");
       if (n && plan[n - 1] && p.d <= plan[n - 1].d) E(w + "Tage müssen aufsteigend sein");
-      p.tasks.forEach(t => { if (!t || !isStr(t.t)) return E(w + "Aufgabe ohne Text t"); const ref = t.ch || t.unit; if (ref && !ids.has(String(ref).replace(/^beg-/, ""))) E(w + "verweist auf unbekanntes Kapitel „" + ref + "“"); }); });
+      p.tasks.forEach(t => { if (!t || !isStr(t.t)) return E(w + "Aufgabe ohne Text t"); if (t.crash && raw.crash === false) E(w + "crash-Aufgabe, obwohl der Crashkurs abgeschaltet ist"); const ref = t.ch || t.unit || (t.lernen === true ? "" : t.lernen); if (ref && !ids.has(String(ref).replace(/^beg-/, ""))) E(w + "verweist auf unbekanntes Kapitel „" + ref + "“"); }); });
     if (raw.datum && plan.length && isISO(raw.datum) && plan[plan.length - 1] && plan[plan.length - 1].d !== raw.datum) E("plan: letzter Tag muss der Klausurtag (" + raw.datum + ") sein");
-    if (raw.datum && plan.length > 2 && !plan.some(p => (p.tasks || []).some(t => t && t.crash))) E("plan: Crashkurs am Vorabend fehlt (Aufgabe mit crash: true)");
+    if (raw.crash !== false && raw.datum && plan.length > 2 && !plan.some(p => (p.tasks || []).some(t => t && t.crash))) E("plan: Crashkurs am Vorabend fehlt (Aufgabe mit crash: true)");
     (raw.items || []).forEach((it, n) => { if (!it || !isStr(String(it.nr)) || !isStr(it.title)) E("items " + (n + 1) + ": braucht nr und title"); });
     return err;
   }
@@ -174,7 +176,7 @@
     const examKeys = chapters.map(ch => [px + "quiz_" + ch.id]).concat(chapters.map(ch => [px + "beg_" + ch.id]), chapters.filter(ch => ch.taskKeys.length).map(ch => ch.taskKeys), chapters.map(ch => [px + "def_" + ch.id])).slice(0, 16);
     const crSheet = {}; chapters.forEach(ch => { crSheet[ch.id] = raw.sheet.map((b, i) => b.ch === ch.id ? i : -1).filter(i => i >= 0); });
     const names = chapters.map(ch => ch.short).join(", ");
-    return { id, db: true, fach: raw.fach, title: raw.title, sub: raw.sub, datum: raw.datum || null, klausur_id: raw.klausur_id || null, chapters, sheet: raw.sheet, plan: raw.plan, items: raw.items && raw.items.length ? raw.items : undefined,
+    return { id, db: true, noCrash: raw.crash === false, bauplan: isStr(raw.bauplan) && chapters.some(ch => ch.id === raw.bauplan) ? raw.bauplan : undefined, fach: raw.fach, title: raw.title, sub: raw.sub, datum: raw.datum || null, klausur_id: raw.klausur_id || null, chapters, sheet: raw.sheet, plan: raw.plan, items: raw.items && raw.items.length ? raw.items : undefined,
       qf: id, examKeys, blitzKeys: chapters.flatMap(ch => [px + "quiz_" + ch.id, px + "def_" + ch.id].concat(ch.chipKeys)), testsKey: "kd_tests_" + id, blitzRec: "lc_kd_blitz_" + id,
       examDesc: Math.min(16, examKeys.reduce((a, g) => a + Math.min(2, g.length), 0)) + " Aufgaben quer durch alle Kapitel: " + names, blitzDesc: names + ".", crSheet, terms: true, termLabel: raw.termLabel || undefined, sheetFigs: figs.length ? figs : undefined,
       exam: "#/mathe/test?f=" + id, blitz: "#/mathe/blitz?f=" + id, unit: x => "ku:" + id + ":" + x, all: "ku:" + id + ":all", termKey: x => px + "beg_" + x, G };
