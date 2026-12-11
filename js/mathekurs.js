@@ -167,9 +167,23 @@
       const w = ks.map(k => 6 - Math.min(5, (st[k] || {}).b || 0)); let x = rr() * w.reduce((a, b) => a + b, 0), j = 0;
       while (x >= w[j] && j < ks.length - 1) { x -= w[j]; j++; }
       if (i < ks.length && ks.length <= (n || 10)) j = i;
-      out.push(make(ks[j], lvl, rr, funcs));
+      let t = make(ks[j], lvl, rr, funcs);
+      for (let v = 0; v < 12 && out.some(o => sameTask(o, t)); v++) t = make(ks[j], lvl, rr, funcs);
+      out.push(t);
     }
-    return out.map(t => [rr(), t]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+    return spread(out.map(t => [rr(), t]).sort((a, b) => a[0] - b[0]).map(x => x[1]));
+  }
+  /** Lösung als Text (zum Vergleichen zweier Aufgaben) */
+  const solKey = t => t.kind === "chip" && t.opts ? String(t.opts[t.answer]) : Array.isArray(t.answer) ? String(t.answer[0]) : String(t.answer);
+  const sameTask = (a, b) => a.prompt === b.prompt || (a.kind !== "num" && b.kind !== "num" && solKey(a).toLowerCase() === solKey(b).toLowerCase());
+  /** Reihenfolge so umstellen, dass gleiche Lösungen möglichst nicht direkt aufeinander folgen */
+  function spread(list) {
+    const a = list.slice();
+    for (let i = 1; i < a.length; i++) if (sameTask(a[i - 1], a[i])) {
+      const j = a.findIndex((x, k) => k > i && !sameTask(a[i - 1], x) && (k + 1 >= a.length || !sameTask(a[i], a[k + 1])) && !sameTask(a[k - 1], a[i]));
+      if (j > 0) { const x = a[i]; a[i] = a[j]; a[j] = x; }
+    }
+    return a;
   }
   const progressKeys = (ks, stats) => ks.length ? Math.round(ks.reduce((a, k) => a + Math.min(3, ((stats || {})[k] || {}).b || 0), 0) / (ks.length * 3) * 100) : 0;
   /** Probe-Klausur: aus jedem Thema, schwer, gemischt */
@@ -188,5 +202,5 @@
   /** Fortschritt eines Themas 0–100 (Box 3 je Typ = sitzt) */
   const progress = (topic, stats) => { const ks = types(topic); const p = ks.reduce((a, k) => a + Math.min(3, ((stats || {})[k] || {}).b || 0), 0) / (ks.length * 3); return Math.round(p * 100); };
   const grade = pct => pct >= 92 ? 1 : pct >= 81 ? 2 : pct >= 67 ? 3 : pct >= 50 ? 4 : pct >= 30 ? 5 : 6;
-  return { TOPICS, GEN, types, make, round, roundKeys, progressKeys, normIn, exam, learn, progress, grade, check, parseNum, answerText, fmt, sup, xp };
+  return { TOPICS, GEN, types, make, round, roundKeys, sameTask, spread, progressKeys, normIn, exam, learn, progress, grade, check, parseNum, answerText, fmt, sup, xp };
 });

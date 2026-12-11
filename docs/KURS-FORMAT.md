@@ -26,6 +26,9 @@ node tools/kurs-hochladen.mjs <kurs.json>     # eintragen + zurücklesen + Check
 | `termLabel` | nein | `"Vokabeln"` statt „Fachbegriffe“ (Sprachen) |
 | `termQ`, `termAsk`, `termRule`, `defQ` | nein | Fragetexte des Begriffe-Trainers, z. B. `"Wie heißt das auf Englisch?"` |
 
+Seit Version 45 im Kopf möglich: `"crash": false` schaltet den Crashkurs für diesen Kurs ab (dann keine `crash`-Aufgabe im Plan), `"bauplan": "<Kapitel-id>"` zeigt auf der Kursseite die Kachel „So schreibst du“.
+Im Plan: `{ "t": "…", "lernen": "<Kapitel-id>" }` (oder `true`) springt ins Begriffe-Lernen in Päckchen (erkennen → eintippen mit Hilfe → ohne Hilfe; Stand „kann ich / unsicher / neu“).
+
 ## `chapters` (2–10)
 
 ```json
@@ -51,6 +54,8 @@ node tools/kurs-hochladen.mjs <kurs.json>     # eintragen + zurücklesen + Check
 | `frage` | Mini-Frage(n) direkt im Abschnitt, sofort richtig/falsch: Auswahl `{ "q", "a": "richtig", "wrong": ["falsch", …], "why" }` oder eintippen/Lücke `{ "q", "a": ["Lösung", "Alternative"], "why" }`; eine oder eine Liste (seit Version 44) |
 | `top: true` | Grafik des Abschnitts **über** dem Text zeigen (seit Version 44) |
 | `mehr: true` | Abschnitt gehört nicht zum Lernweg: steht eingeklappt am Kapitelende unter „Vertiefen und Nachschlagen“ und fehlt im Crashkurs (seit Version 44) |
+| `ordnen` | Reihenfolge antippen: `{ "q": "Bring … in die richtige Reihenfolge", "items": ["erstes", "zweites", …] }` (mind. 3, in richtiger Reihenfolge angeben; seit Version 45) |
+| `paare` | Zuordnen links ↔ rechts: `{ "q": "…", "items": [["Begriff", "Erklärung"], …] }` (2–6 Paare; seit Version 45) |
 | `tip` | 💡 Tipp / Eselsbrücke |
 | `merk: true` | Grafik (flow/bars/svg) zusätzlich aufs Merkblatt |
 
