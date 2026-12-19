@@ -64,7 +64,8 @@ async function ensureExercises(st, rows) {
   const missing = rows.filter(r => !exercisesOf(st.id).some(e => e.question === r.question))
     .map(r => Object.assign({ id: Engine.uuid(), subtopic_id: st.id, difficulty: 2, source: "ai", created_at: new Date().toISOString() }, r));
   if (!missing.length) return;
-  await Api.insert("exercises", missing); ES.exercises.push(...missing);
+  // Multiple-Choice- und offene Aufgaben haben verschiedene Spalten → je Form ein eigener Insert
+  for (const part of Engine.groupByShape(missing)) { await Api.insert("exercises", part); ES.exercises.push(...part); }
 }
 const mc = (question, options, correct_index, solution) => ({ type: "multiple_choice", question, options, correct_index, solution });
 const open_ = (question, solution, type) => ({ type: type || "free_text", question, solution });

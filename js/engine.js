@@ -30,6 +30,12 @@
     if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID();
     return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === "x" ? r : (r & 3 | 8)).toString(16); });
   }
+  /** Zeilen für einen Sammel-Insert nach gleichen Spalten gruppieren (PostgREST lehnt gemischte Schlüssel ab: „All object keys must match“) */
+  function groupByShape(rows) {
+    const g = new Map();
+    for (const r of rows || []) { const k = Object.keys(r).sort().join("|"); if (!g.has(k)) g.set(k, []); g.get(k).push(r); }
+    return [...g.values()];
+  }
   function shuffle(arr, rng) { rng = rng || Math.random; const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
   /* ===================================================================
@@ -758,7 +764,7 @@
   }
 
   return {
-    DAY, uuid, shuffle, isoDay, startOfDay, daysBetween,
+    DAY, uuid, groupByShape, shuffle, isoDay, startOfDay, daysBetween,
     LANG_NAMES, ARTICLES, normalize, stripAccents, sameGender, splitArticle, answerVariants, levenshtein, checkAnswer,
     SRS, FSRS, GRADE, fsrsStep, fsrsRetrievability, fsrsInterval, memoryOf, recallProbability, stageOf, markKnown, isTrivial, KNOWN_DAYS, calDays, masteryFromInterval, srsSchedule, isNew, isDue, isTrouble, buildVocabQueue, vocabStats,
     isTestSecure, testStatus, testNewQuota, testQueue, testCap, parseVocabList, ROUND, buildRound, roundAfter, pickDir, flipDir, roundProgress, diffParts,
