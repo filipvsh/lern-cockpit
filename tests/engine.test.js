@@ -835,3 +835,18 @@ test("Kurs-DB: buch-Flag wird nur bei true durchgereicht", () => {
   assert.equal(KD.build(Object.assign({}, raw, { buch: true })).buch, true);
   assert.equal(KD.build(Object.assign({}, raw, { buch: "ja" })).buch, false);
 });
+
+test("Inhalts-Pakete: Zeilen mit verschiedenen Spalten werden getrennt eingefügt (kein 400 „All object keys must match“)", () => {
+  const mcRow = { id: "1", type: "multiple_choice", question: "a", options: ["x", "y"], correct_index: 0, solution: "s" };
+  const openRow = { id: "2", type: "free_text", question: "b", solution: "s" };
+  const mc2 = { id: "3", type: "multiple_choice", question: "c", options: ["x"], correct_index: 0, solution: "s" };
+  const g = E.groupByShape([mcRow, openRow, mc2]);
+  assert.equal(g.length, 2, "zwei Formen");
+  for (const part of g) { const keys = new Set(part.map(r => Object.keys(r).sort().join("|"))); assert.equal(keys.size, 1, "innerhalb einer Gruppe gleiche Schlüssel"); }
+  assert.equal(g.reduce((n, p) => n + p.length, 0), 3, "keine Zeile geht verloren");
+  assert.deepEqual(E.groupByShape([]), []);
+  assert.equal(E.groupByShape([openRow, Object.assign({}, openRow, { id: "9" })]).length, 1);
+  // die echten Pakete mischen beide Formen → ohne Gruppieren wäre das ein einziger Insert mit ungleichen Schlüsseln
+  const src = require("fs").readFileSync(__dirname + "/../js/content-packs.js", "utf8");
+  assert.ok(src.includes("Engine.groupByShape(missing)"), "ensureExercises gruppiert");
+});
