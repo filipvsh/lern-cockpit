@@ -24,6 +24,7 @@ node tools/kurs-hochladen.mjs <kurs.json>     # eintragen + zurücklesen + Check
 | `datum` | empfohlen | Klausurtag `JJJJ-MM-TT` (muss zu `klausuren.datum` passen) |
 | `title`, `sub` | ja | Titel und Unterzeile |
 | `termLabel` | nein | `"Vokabeln"` statt „Fachbegriffe“ (Sprachen) |
+| `buch` | nein | `true` = der Kurs bekommt das **Lernbuch** (Version 46): Auf der Klausur-Seite erscheint „Was möchte ich üben?“, dazu ein Buch mit Doppelseiten (`#/buch/<id>`). Alles andere bleibt gleich (Lernstand, IDs). |
 | `termQ`, `termAsk`, `termRule`, `defQ` | nein | Fragetexte des Begriffe-Trainers, z. B. `"Wie heißt das auf Englisch?"` |
 
 Seit Version 45 im Kopf möglich: `"crash": false` schaltet den Crashkurs für diesen Kurs ab (dann keine `crash`-Aufgabe im Plan), `"bauplan": "<Kapitel-id>"` zeigt auf der Kursseite die Kachel „So schreibst du“.
@@ -75,6 +76,10 @@ Im Plan: `{ "t": "…", "lernen": "<Kapitel-id>" }` (oder `true`) springt ins Be
 
 Aus den `terms` entstehen automatisch vier Lernmodi auf der Begriffe-Seite (`js/kurs-begriffe.js`, seit Version 41):
 Eintippen, Karteikarten, Zuordnen und „Nur die schweren“. Der Stand der drei neuen Modi liegt nur auf dem Gerät.
+
+## Lernbuch (`"buch": true`)
+
+Das Buch entsteht aus den Kapiteln, ohne neue Felder: Abschnitte mit `ex` sind Beispiele, Abschnitte, deren Überschrift mit „Trainingsblatt“, „Lerntheke“, „Gruppenblatt“, „Aufgabe“ beginnt (oder „Kontrolle zu …“/„Bild zu …“ als zugehöriges Bild), sind Aufgaben; alles andere ist Erklärung. Optional legt `"art": "erklaerung" | "beispiel" | "aufgabe"` am Abschnitt selbst fest, was er ist. Pro Kapitel gibt es einen Erklärteil und einen Aufgabenteil, dazu den Anhang (Fachbegriffe, Videos, Merkblatt, Am Gerät rechnen, Probe). `tip` steht im Buch in der Randspalte (bei Aufgaben als aufdeckbarer Hinweis), `f` als blauer Merke-Kasten.
 
 ## `sheet` (Merkblatt)
 

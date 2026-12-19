@@ -90,7 +90,7 @@ Technik und Aufbau eines Lernkurses: `CLAUDE.md`, Abschnitt „Klausur-Standard�
 ## 7. Aussehen
 
 - Übersichtlich, wenig Text, klare Kacheln. Handy und MacBook gleich gut.
-- Logo oben links: `js/logos.js`, 50 Motive im Punkt-Raster-Stil, wechselt täglich, Tipp = nächstes. Neue Motive nur dort ergänzen.
+- Kein Logo oben links. Jedes Fach öffnet dieselbe geordnete Liste (Klausur zuerst, dann Vokabeln, Fehlerheft, Hausaufgaben, Note, Infos, frühere Klausuren).
 
 ## 8. Umgang mit Filip
 
