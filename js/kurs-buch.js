@@ -92,13 +92,35 @@
 
   /** Aufgabenliste (aus splitChapter) → Aufgaben mit ihren Bildern: Bild-Abschnitte hängen an der Aufgabe davor
       (stehen sie vor der ersten Aufgabe, an der ersten). Ohne Aufgabe bleiben sie "orphans". */
-  function groupTasks(aufg) {
-    const tasks = []; let lead = [];
+  function groupTasks(aufg, chId) {
+    const tasks = []; let lead = []; const seen = {};
     (aufg || []).forEach(x => {
       if (isFigureOnly(x.s)) { const f = { s: x.s, i: x.i, role: figRole(x.s) }; if (tasks.length) tasks[tasks.length - 1].figs.push(f); else lead.push(f); }
-      else tasks.push({ s: x.s, i: x.i, figs: tasks.length ? [] : lead.splice(0) });
+      else { const base = (chId || "") + "|" + String(x.s.h || x.i).trim(); seen[base] = (seen[base] || 0) + 1;
+        tasks.push({ s: x.s, i: x.i, figs: tasks.length ? [] : lead.splice(0), key: seen[base] > 1 ? base + "#" + seen[base] : base, points: pointsOf(x.s) }); }
     });
     return { tasks, orphans: lead };
+  }
+
+  /** Zu welchen Zettel-/Checklisten-Punkten (Nr.) gehört eine Aufgabe? s.punkt = "6" oder ["7","8"] */
+  const pointsOf = s => { const p = s && s.punkt; return (Array.isArray(p) ? p : p == null || p === "" ? [] : [p]).map(String); };
+
+  /** Alle Aufgaben eines Kurses (Kapitel-Reihenfolge) mit ihrem Haken-Schlüssel */
+  function allTasks(c) {
+    const out = [];
+    (c.chapters || []).forEach(ch => groupTasks(splitChapter(ch).aufg, ch.id).tasks.forEach(t => out.push({ key: t.key, ch: ch.id, s: t.s, points: t.points })));
+    return out;
+  }
+  /** Aufgaben-Haken: Schlüssel in einstellungen.kurs_aufgaben = "<Kurs-ID>:<Aufgaben-Schlüssel>" */
+  const doneKey = (courseId, key) => courseId + ":" + key;
+  /** Punkt-Nr. → Aufgaben-Schlüssel (nur Aufgaben mit Punkt-Zuordnung) */
+  function tasksByPoint(c) {
+    const m = {}; allTasks(c).forEach(t => t.points.forEach(p => (m[p] = m[p] || []).push(t.key))); return m;
+  }
+  /** Sind alle Aufgaben dieses Punkts abgehakt? (ohne Aufgaben: null = nicht entscheidbar) */
+  function pointDone(c, nr, done) {
+    const ks = tasksByPoint(c)[String(nr)] || []; if (!ks.length) return null;
+    return ks.every(k => !!(done || {})[doneKey(c.id, k)]);
   }
 
   /** Operatoren aus dem Aufgabentext (bis zu 3, in Reihenfolge des Auftretens) mit dem, was auf das Blatt gehört
@@ -123,5 +145,5 @@
     return hits.sort((a, b) => a.at - b.at).slice(0, 3).map(({ name, write }) => ({ name, write }));
   }
 
-  return { figRole, groupTasks, operatorsIn, kindOf, isFigureOnly, splitChapter, taskInfo, exampleHead, paginate, layout, spreadOf, spreadCount, ARTEN };
+  return { figRole, groupTasks, pointsOf, allTasks, doneKey, tasksByPoint, pointDone, operatorsIn, kindOf, isFigureOnly, splitChapter, taskInfo, exampleHead, paginate, layout, spreadOf, spreadCount, ARTEN };
 });

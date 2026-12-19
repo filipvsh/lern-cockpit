@@ -67,9 +67,11 @@ function bkSecBlocks(s, kind, n) {
   if (tip) items[0] = bkAside(items[0], tip);
   return items;
 }
-function bkTaskBlock(s, n, figs) {
-  const ti = BK.taskInfo(s); figs = figs || [];
-  let h = '<div class="bk-task"><span class="bk-tnum">' + n + '</span><div class="bk-tmain"><div class="bk-tsrc"><b>' + esc(ti.src) + '</b>' + (ti.stufe ? ' · ' + esc(ti.stufe) : '') + (ti.nr ? ' · Nr. ' + esc(ti.nr) : '') + '</div>' + (ti.extra ? '<div class="bk-ttl">' + esc(ti.extra) + '</div>' : '');
+function bkTaskBlock(s, n, figs, key, pm) {
+  const ti = BK.taskInfo(s); figs = figs || []; const pts = BK.pointsOf(s);
+  const head = '<div class="bk-thead">' + (s.thema ? '<span class="bk-th">Thema: <b>' + esc(s.thema) + '</b>' + (pts.length ? ' <i>· ' + pts.map(p => '<span data-bkpt="' + esc(p) + '">' + esc(kaPointTxt(pm, p)) + '</span>').join(" + ") + '</i>' : '') + '</span>' : '<span></span>') +
+    (key ? '<label class="bk-done"><input type="checkbox" data-bkdone="' + esc(key) + '"><span>Erledigt</span></label>' : '') + '</div>';
+  let h = '<div class="bk-task"><span class="bk-tnum">' + n + '</span><div class="bk-tmain">' + head + '<div class="bk-tsrc"><b>' + esc(ti.src) + '</b>' + (ti.stufe ? ' · ' + esc(ti.stufe) : '') + (ti.nr ? ' · Nr. ' + esc(ti.nr) : '') + '</div>' + (ti.extra ? '<div class="bk-ttl">' + esc(ti.extra) + '</div>' : '');
   if (s.t) h += '<p>' + kuMd(s.t) + '</p>';
   if (s.ex) h += '<div class="bk-q">' + bkQ(s.ex.q) + '</div>' + bkOps(s.ex.q);
   if (s.f) h += bkMerke(s.f);
@@ -88,7 +90,7 @@ function bkErklBlocks(c, ch, ci, sp) {
   out.push('<div class="bk-band"><span class="bk-bn">' + (ci + 1) + '</span><div><small>Kapitel ' + (ci + 1) + ' von ' + c.chapters.length + '</small><h1>' + esc(ch.ico) + ' ' + esc(ch.title) + '</h1></div></div>' +
     '<div class="bk-goal"><b>Ziel</b><p>' + kuMd(ch.goal) + '</p></div>' +
     (items.length ? '<div class="bk-enter"><b>Das steht auf deinem Zettel</b><ul>' + items.map(it => '<li><b>' + esc(it.nr) + '</b> ' + esc(it.title) + '</li>').join("") + '</ul></div>' : '') +
-    '<div class="bk-way">' + (sp.aufg.length ? '<button type="button" data-bkgo="a:' + ch.id + '">✏️ Zu den Aufgaben ' + bkPg("a:" + ch.id) + '</button>' : '') + '<button type="button" data-mkstart="' + c.unit(ch.id) + '">📱 Am Gerät üben</button></div>');
+    '<div class="bk-way">' + '<button type="button" data-mkstart="' + c.unit(ch.id) + '">📱 Am Gerät üben</button></div>');
   let nb = 0;
   sp.erkl.forEach(({ s, kind }) => out.push(...bkSecBlocks(s, kind, kind === "beispiel" ? ++nb : 0)));
   if (ch.vids.length) out.push('<div class="bk-vids"><h3 class="bk-h">🎬 Videos zum Kapitel</h3>' + bkVidRows(ch) + '</div>');
@@ -98,10 +100,10 @@ function bkErklBlocks(c, ch, ci, sp) {
   return out;
 }
 function bkAufgBlocks(c, ch, ci, sp) {
-  const gr = BK.groupTasks(sp.aufg), nT = gr.tasks.length; let n = 0;
-  const out = ['<div class="bk-ahead"><small>Kapitel ' + (ci + 1) + ' · Aufgaben</small><h2>' + esc(ch.ico) + ' ' + esc(ch.title) + '</h2><p>' + plural(nT, "Aufgabe", "Aufgaben") + '. Erst auf Papier rechnen – dann Hinweis und Lösung aufdecken.</p></div>' +
-    '<div class="bk-way"><button type="button" data-bkgo="k:' + ch.id + '">📖 Erklärung ' + bkPg("k:" + ch.id) + '</button><button type="button" data-mkstart="' + c.unit(ch.id) + '">📱 Am Gerät üben</button></div>'];
-  gr.tasks.forEach(t => out.push(bkTaskBlock(t.s, ++n, t.figs)));
+  const gr = BK.groupTasks(sp.aufg, ch.id), nT = gr.tasks.length, pm = kaPointMapFor(c); let n = 0;
+  const out = ['<div class="bk-ahead"><small>Kapitel ' + (ci + 1) + ' · Aufgaben</small><h2>' + esc(ch.ico) + ' ' + esc(ch.title) + '</h2><p>' + plural(nT, "Aufgabe", "Aufgaben") + '. Erst auf Papier rechnen – dann Hinweis und Lösung aufdecken, am Ende abhaken. <b class="bk-prog" data-bkprog="' + esc(ch.id) + '"></b></p></div>' +
+    '<div class="bk-way"><button type="button" data-mkstart="' + c.unit(ch.id) + '">📱 Am Gerät üben</button></div>'];
+  gr.tasks.forEach(t => out.push(bkTaskBlock(t.s, ++n, t.figs, t.key, pm)));
   gr.orphans.forEach(f => out.push(bkFigBlock(f.s)));
   return out;
 }
@@ -143,9 +145,9 @@ function bkParts(c) {
   const parts = [];
   c.chapters.forEach((ch, ci) => { const sp = BK.splitChapter(ch);
     parts.push({ id: "k:" + ch.id, opener: true, ch, ci, rh: [(ci + 1) + " · " + ch.short, "Erklärung"], blocks: bkErklBlocks(c, ch, ci, sp) });
-    if (sp.aufg.length) parts.push({ id: "a:" + ch.id, ch, ci, rh: [(ci + 1) + " · " + ch.short, "Aufgaben"], blocks: bkAufgBlocks(c, ch, ci, sp) }); });
-  parts.push({ id: "begriffe", rh: ["Anhang", kuTL(c)], blocks: bkTermBlocks(c) }, { id: "videos", rh: ["Anhang", "Videos"], blocks: bkVideoBlocks(c) }, { id: "merkblatt", rh: ["Anhang", "Merkblatt"], blocks: bkSheetBlocks(c) },
-    { id: "geraet", rh: ["Anhang", "Am Gerät rechnen"], blocks: bkDeviceBlocks(c) }, { id: "probe", rh: ["Anhang", "Probe"], blocks: bkProbeBlocks(c) });
+    if (sp.aufg.length) parts.push({ id: "a:" + ch.id, opener: true, ch, ci, rh: [(ci + 1) + " · " + ch.short, "Aufgaben"], blocks: bkAufgBlocks(c, ch, ci, sp) }); });
+  parts.push({ id: "begriffe", opener: true, rh: ["Anhang", kuTL(c)], blocks: bkTermBlocks(c) }, { id: "videos", opener: true, rh: ["Anhang", "Videos"], blocks: bkVideoBlocks(c) }, { id: "merkblatt", opener: true, rh: ["Anhang", "Merkblatt"], blocks: bkSheetBlocks(c) },
+    { id: "geraet", opener: true, rh: ["Anhang", "Am Gerät rechnen"], blocks: bkDeviceBlocks(c) }, { id: "probe", opener: true, rh: ["Anhang", "Probe"], blocks: bkProbeBlocks(c) });
   return parts.filter(p => p.blocks.length);
 }
 
@@ -191,10 +193,10 @@ V.buch = () => {
   const c = kursById(ROUTE.sub || ""); if (!c || !buchOn(c)) { location.hash = c ? "#/kurs/" + c.id : "#/faecher"; return ""; }
   const kl = c.klausur_id ? klById(c.klausur_id) : null; const back = kl ? "#/klausur/" + esc(kl.id) : "#/kurs/" + c.id;
   return '<div class="bk" id="bk" data-id="' + c.id + '">' +
-    '<div class="bk-top"><a class="bk-back" href="' + back + '">' + ICO.back + '<span>' + esc(c.fach) + '</span></a><div class="bk-title"><b>' + esc(c.title) + '</b></div><button type="button" class="bk-tocbtn" id="bk_toc">☰ Inhalt</button></div>' +
+    '<div class="bk-top"><a class="bk-back" href="' + back + '" aria-label="Buch verlassen, zurück zu ' + esc(c.fach) + '">' + ICO.back + '<span>' + esc(c.fach) + '</span></a><div class="bk-wf" id="bk_way"></div><button type="button" class="bk-tocbtn" id="bk_toc">☰ Alle Kapitel</button></div>' +
     '<div class="bk-desk"><button type="button" class="bk-nav prev" data-bkturn="-1" aria-label="Zurückblättern">‹</button><div class="bk-spread" id="bk_spread"></div><button type="button" class="bk-nav next" data-bkturn="1" aria-label="Weiterblättern">›</button></div>' +
-    '<div class="bk-bot"><div class="bk-pager"><button type="button" data-bkturn="-1" aria-label="Zurückblättern">‹</button></div><div class="bk-pos" id="bk_pos"></div><input type="range" class="bk-slider" id="bk_slider" min="1" max="1" value="1" aria-label="Seite"><div class="bk-jump" id="bk_jump"></div><div class="bk-pager"><button type="button" data-bkturn="1" aria-label="Weiterblättern">›</button></div></div>' +
-    '<div class="bk-drawer" id="bk_drawer"><div class="bk-dshade" data-bkclose></div><div class="bk-dpanel"><div class="bk-dh"><b>Inhalt</b><button type="button" data-bkclose aria-label="Schließen">×</button></div><div class="bk-db" id="bk_dbody"></div></div></div></div>';
+    '<div class="bk-bot"><div class="bk-pager"><button type="button" data-bkturn="-1" aria-label="Zurückblättern">‹</button></div><div class="bk-pos" id="bk_pos"></div><input type="range" class="bk-slider" id="bk_slider" min="1" max="1" value="1" aria-label="Seite"><div class="bk-pager"><button type="button" data-bkturn="1" aria-label="Weiterblättern">›</button></div></div>' +
+    '<div class="bk-drawer" id="bk_drawer"><div class="bk-dshade" data-bkclose></div><div class="bk-dpanel"><div class="bk-dh"><b>Alle Kapitel</b><button type="button" data-bkclose aria-label="Schließen">×</button></div><div class="bk-db" id="bk_dbody"></div></div></div></div>';
 };
 
 /* ----- Titelseite und Inhaltsverzeichnis ----- */
@@ -206,13 +208,15 @@ function bkCover() {
     '<div class="bk-cv-stats"><div><b>' + gel + '/' + c.chapters.length + '</b>Kapitel gelesen</div><div><b>' + nT + '</b>Aufgaben</div><div><b>' + nB + '</b>' + esc(kuTL(c)) + '</div></div>' +
     '<div class="bk-cv-go"><button type="button" class="btn primary" data-bkgo="lesen">📖 Weiterlesen</button><button type="button" class="btn" data-bkgo="papier">✏️ Aufgaben</button></div></div>';
 }
+const bkAppx = c => [["begriffe", kuTL(c)], ["videos", "Videos"], ["merkblatt", "Merkblatt"], ["geraet", "Am Gerät rechnen"], ["probe", "Probe"]];
 function bkToc() {
-  const S = BKS, c = S.c, st = S.lay.start, rd = kursRead(); const pg = id => st[id] ? '<button type="button" data-bkgo="' + id + '">' + (id[0] === "a" ? "Aufgaben" : "Erklärung") + ' S. ' + st[id] + '</button>' : "";
-  let h = '<div class="bk-toc"><h2>Inhalt</h2>';
-  c.chapters.forEach((ch, i) => { const p = kuProg(c, ch), r = !!rd[c.id + ":" + ch.id], nA = BK.splitChapter(ch).aufg.filter(x => !BK.isFigureOnly(x.s)).length;
-    h += '<div class="bk-tc"><span class="n">' + (i + 1) + '</span><button type="button" class="t" data-bkgo="k:' + ch.id + '">' + esc(ch.short).replace(/\//g, "/<wbr>") + '<small>' + (r ? "✓ gelesen" : "noch nicht gelesen") + ' · ' + p + ' % geübt' + (nA ? ' · ' + nA + ' Aufgaben' : '') + '</small></button><span class="p">' + pg("k:" + ch.id) + (nA ? pg("a:" + ch.id) : "") + '</span></div>'; });
-  h += '<div class="bk-tg">Anhang</div>';
-  [["begriffe", kuTL(c)], ["videos", "Videos"], ["merkblatt", "Merkblatt"], ["geraet", "Am Gerät rechnen"], ["probe", "Probe"]].forEach(([id, t]) => { if (st[id]) h += '<div class="bk-tc"><button type="button" class="t" data-bkgo="' + id + '">' + esc(t) + '</button><span class="p"><button type="button" data-bkgo="' + id + '">S. ' + st[id] + '</button></span></div>'; });
+  const S = BKS, c = S.c, st = S.lay.start, rd = kursRead();
+  let h = '<div class="bk-toc"><h2>Alle Kapitel</h2><div class="bk-tsub">Tippe auf „Erklärung“, um zu lesen, oder auf „Aufgaben“, um zu rechnen.</div>';
+  c.chapters.forEach((ch, i) => { const p = kuProg(c, ch), r = !!rd[c.id + ":" + ch.id], nA = BK.splitChapter(ch).aufg.filter(x => !BK.isFigureOnly(x.s)).length, nd = kaCount(c, ch.id);
+    h += '<div class="bk-tc"><span class="n">' + (i + 1) + '</span><div class="m"><b>' + esc(ch.short).replace(/\//g, "/<wbr>") + '</b><small>' + (r ? '<span class="ok">✓ gelesen</span>' : 'noch nicht gelesen') + (p ? ' · ' + p + ' % geübt' : '') + '</small></div>' +
+      '<div class="p"><button type="button" data-bkgo="k:' + ch.id + '">📖 Erklärung</button>' + (nA ? '<button type="button" data-bkgo="a:' + ch.id + '">✏️ Aufgaben · ' + (nd ? nd + "/" + nA : nA) + '</button>' : '') + '</div></div>'; });
+  const ap = bkAppx(c).filter(([id]) => st[id]);
+  if (ap.length) { h += '<div class="bk-tg">Außerdem</div>'; ap.forEach(([id, t]) => { h += '<div class="bk-tc bk-tca"><div class="m"><b>' + esc(t) + '</b></div><div class="p"><button type="button" data-bkgo="' + id + '">Öffnen</button></div></div>'; }); }
   return h + '</div>';
 }
 
@@ -221,7 +225,7 @@ function bkPageHtml(n, side) {
   const S = BKS, pg = S.lay.pages[n - 1]; const cls = "bk-page" + (side ? " " + side : "");
   if (!pg) return '<div class="' + cls + '"><div class="bk-rh"></div><div class="bk-body"><div class="bk-notes">Ende des Buchs</div></div><div class="bk-pn"></div></div>';
   let rh = ["", ""], body = "";
-  if (n === 1) body = bkCover(); else if (n === 2) { body = bkToc(); rh = ["Inhalt", ""]; }
+  if (n === 1) body = bkCover(); else if (n === 2) { body = bkToc(); rh = ["Alle Kapitel", ""]; }
   else if (pg.blank) body = '<div class="bk-notes">Platz für Notizen</div>';
   else { const p = S.parts[pg.part]; rh = p.rh; body = pg.blocks.map(i => '<div class="bk-b" data-i="' + i + '">' + p.blocks[i] + '</div>').join(""); }
   return '<div class="' + cls + '" data-n="' + n + '"><div class="bk-rh"><span>' + esc(rh[0]) + '</span><span>' + esc(rh[1]) + '</span></div><div class="bk-body">' + body + '</div><div class="bk-pn">' + n + '</div></div>';
@@ -243,24 +247,51 @@ function bkShow(page, dir) {
   sp.innerHTML = S.cols === 2 ? bkPageHtml(S.page, "l") + bkPageHtml(S.page + 1, "r") : bkPageHtml(S.page, "");
   sp.classList.remove("flip-n", "flip-p"); if (dir) { void sp.offsetWidth; sp.classList.add("flip-" + dir); }
   bkSync(sp); bkBind(sp);
-  const last = S.cols === 2 ? Math.min(N, S.page + 1) : S.page;
-  root.querySelector("#bk_pos").textContent = "Seite " + (last > S.page ? S.page + "–" + last : S.page) + " von " + N;
-  const sl = root.querySelector("#bk_slider"); sl.max = N; sl.value = S.page;
+  const last = S.cols === 2 ? Math.min(N, S.page + 1) : S.page, pp = bkPosOf(S.page), pi = pp.pid === "inhalt" ? null : bkPartInfo(pp.pid);
+  const sl = root.querySelector("#bk_slider");
+  if (pi) { const a = S.page - pi.start + 1, b = Math.min(last, pi.end) - pi.start + 1, n = pi.end - pi.start + 1;
+    let txt = pi.name + " · Seite " + (b > a ? a + "–" + b : a) + " von " + n;
+    if (/^a:/.test(pp.pid)) { const nums = [...sp.querySelectorAll(".bk-tnum")].map(e => +e.textContent).filter(Boolean), tot = BK.groupTasks(BK.splitChapter(BKS.c.chapters.find(x => "a:" + x.id === pp.pid)).aufg).tasks.length;
+      if (nums.length) txt = "Aufgabe " + (nums.length > 1 ? nums[0] + "–" + nums[nums.length - 1] : nums[0]) + " von " + (tot || nums[nums.length - 1]); }
+    root.querySelector("#bk_pos").textContent = txt; sl.min = pi.start; sl.max = Math.max(pi.start, pi.end); }
+  else { root.querySelector("#bk_pos").textContent = "Titelseite und Kapitelübersicht"; sl.min = 1; sl.max = 2; }
+  sl.value = S.page;
   root.querySelectorAll('[data-bkturn="-1"]').forEach(b => b.disabled = S.page <= 1); root.querySelectorAll('[data-bkturn="1"]').forEach(b => b.disabled = S.page + S.cols > N);
   bkJump(); try { localStorage.setItem("lc_buch_" + S.c.id, JSON.stringify(bkPosOf(S.page))); } catch (e) { }
 }
+/** Teil des Buchs (Erklärung eines Kapitels, Aufgaben, Anhang …): Name und Seitenbereich */
+function bkPartInfo(pid) {
+  const S = BKS, c = S.c, m = String(pid).match(/^([ka]):(.+)$/); const start = S.lay.start[pid]; if (!start) return null;
+  let end = start; for (let n = start; n <= S.lay.pages.length; n++) { const pg = S.lay.pages[n - 1]; if (pg.part != null && S.parts[pg.part].id === pid) end = n; else if (n > start) break; }
+  const name = m ? (m[1] === "k" ? "Erklärung" : "Aufgaben") : ((bkAppx(c).find(x => x[0] === pid) || [0, pid])[1]);
+  return { start, end, name };
+}
+/** Wegweiser oben: Wo bin ich (Kapitel x von y), eine Station zurück/weiter, Umschalter Erklärung ↔ Aufgaben */
 function bkJump() {
-  const S = BKS, root = S.root, j = root.querySelector("#bk_jump"), pos = bkPosOf(S.page), m = String(pos.pid).match(/^([ka]):(.+)$/); let h = "";
-  if (m) { const ci = S.c.chapters.findIndex(ch => ch.id === m[2]), prev = S.c.chapters[ci - 1], next = S.c.chapters[ci + 1], other = (m[1] === "k" ? "a:" : "k:") + m[2];
-    h = (prev ? '<button type="button" data-bkgo="k:' + prev.id + '">‹ Kap. ' + ci + '</button>' : '') + (S.lay.start[other] ? '<button type="button" class="on" data-bkgo="' + other + '">' + (m[1] === "k" ? "Aufgaben ›" : "‹ Erklärung") + '</button>' : '') + (next ? '<button type="button" data-bkgo="k:' + next.id + '">Kap. ' + (ci + 2) + ' ›</button>' : ''); }
-  else h = '<button type="button" data-bkgo="inhalt">Inhalt</button>';
-  j.innerHTML = h; bkBindGo(j);
+  const S = BKS, c = S.c, w = S.root.querySelector("#bk_way"), pos = bkPosOf(S.page), m = String(pos.pid).match(/^([ka]):(.+)$/);
+  const stations = c.chapters.map(ch => "k:" + ch.id).concat(bkAppx(c).map(x => x[0]).filter(id => S.lay.start[id]));
+  const nameOf = id => { const mm = String(id).match(/^[ka]:(.+)$/); if (mm) { const ch = c.chapters.find(x => x.id === mm[1]); return ch ? ch.short : id; } return (bkAppx(c).find(x => x[0] === id) || [0, id])[1]; };
+  let h = "";
+  if (pos.pid === "inhalt") h = '<div class="bk-wl"><b>' + esc(c.title) + '</b></div>';
+  else {
+    const cur = m ? "k:" + m[2] : pos.pid, i = stations.indexOf(cur), prev = stations[i - 1], next = stations[i + 1];
+    const arrow = (id, sym, lab) => id ? '<button type="button" class="bk-wa" data-bkgo="' + id + '" aria-label="' + lab + ': ' + esc(nameOf(id)) + '" title="' + esc(nameOf(id)) + '">' + sym + '</button>' : '<span class="bk-wa off">' + sym + '</span>';
+    const ci = m ? c.chapters.findIndex(ch => ch.id === m[2]) : -1, ch = ci >= 0 ? c.chapters[ci] : null;
+    h = arrow(prev, "‹", "Zurück zu") + '<div class="bk-wl"><small>' + (ch ? "Kapitel " + (ci + 1) + " von " + c.chapters.length : "Außerdem") + '</small><b>' + esc(nameOf(cur)) + '</b></div>' + arrow(next, "›", "Weiter zu");
+    if (ch) { const nA = BK.splitChapter(ch).aufg.filter(x => !BK.isFigureOnly(x.s)).length, hasA = !!S.lay.start["a:" + ch.id];
+      h += '<div class="bk-seg" role="tablist"><button type="button" role="tab" class="' + (m[1] === "k" ? "on" : "") + '" data-bkgo="k:' + ch.id + '">📖 Erklärung</button>' + (hasA ? '<button type="button" role="tab" class="' + (m[1] === "a" ? "on" : "") + '" data-bkgo="a:' + ch.id + '">✏️ Aufgaben' + (nA ? ' · ' + nA : '') + '</button>' : '') + '</div>'; }
+  }
+  w.innerHTML = h; bkBindGo(w);
 }
 /** Dinge, die sich seit dem Bauen der Blöcke ändern können (gesehen, gelesen, Seitenzahlen) */
 function bkSync(sp) {
   const S = BKS, seen = videoSeen(), rd = kursRead();
   sp.querySelectorAll("[data-vid]").forEach(b => { const on = !!seen[b.dataset.vid]; b.textContent = on ? "✓" : ""; const r = b.closest(".ku-vid"); if (r) r.classList.toggle("seen", on); });
   sp.querySelectorAll("[data-bkread]").forEach(i => i.checked = !!rd[S.c.id + ":" + i.dataset.bkread]);
+  const td = kursTasks();
+  sp.querySelectorAll("[data-bkdone]").forEach(i => { const on = !!td[BK.doneKey(S.c.id, i.dataset.bkdone)]; i.checked = on; const t = i.closest(".bk-task"); if (t) t.classList.toggle("done", on); });
+  const pm = kaPointMapFor(S.c); sp.querySelectorAll("[data-bkpt]").forEach(e => e.textContent = kaPointTxt(pm, e.dataset.bkpt));
+  sp.querySelectorAll("[data-bkprog]").forEach(e => { const tot = BK.allTasks(S.c).filter(t => t.ch === e.dataset.bkprog).length, d = kaCount(S.c, e.dataset.bkprog); e.textContent = d ? "✓ " + d + " von " + tot + " erledigt" : ""; });
   sp.querySelectorAll("[data-bkpg]").forEach(e => { const n = S.lay.start[e.dataset.bkpg]; e.textContent = n ? "S. " + n : ""; });
 }
 function bkBindGo(el) { el.querySelectorAll("[data-bkgo]").forEach(b => b.onclick = () => { bkGo(b.dataset.bkgo); }); }
@@ -277,10 +308,61 @@ function bkBind(sp) {
     if (ba) ba.onclick = done;
   });
   sp.querySelectorAll("[data-vid]").forEach(b => b.onclick = async () => { const id = b.dataset.vid, m = Object.assign({}, videoSeen()), was = !!m[id]; if (was) delete m[id]; else m[id] = todayISO(); await setSetting("videos_gesehen", m); if (!was) addXP(5); bkSync(sp); });
+  sp.querySelectorAll("[data-bkdone]").forEach(i => i.onchange = async () => { const on = i.checked, t = i.closest(".bk-task"); if (t) t.classList.toggle("done", on); await kaToggle(S.c, i.dataset.bkdone, on); bkSync(sp); });
   sp.querySelectorAll("[data-bkread]").forEach(i => i.onchange = async () => { const m = Object.assign({}, kursRead()), key = S.c.id + ":" + i.dataset.bkread; if (i.checked) { m[key] = todayISO(); addXP(10); } else delete m[key]; await setSetting("kurs_gelesen", m); if (i.checked) toast("✓ Kapitel gelesen – jetzt üben!"); });
   if (sp.querySelector("[data-lmode]")) bindModeSeg();
   sp.querySelectorAll(".bk-body").forEach(b => b.scrollTop = 0);
 }
+
+/* ----- Aufgaben abhaken ↔ Checkliste (einstellungen.kurs_aufgaben, einstellungen.checklisten) -----
+   Regel: Ein Checklisten-Punkt ist ✅ „Kann ich“, sobald ALLE seine Aufgaben abgehakt sind (Aufgabe hat s.punkt).
+   Haken weg → Punkt von ✅ auf 🟡. Setzt Filip einen Punkt in der Checkliste auf ✅, werden seine Aufgaben abgehakt;
+   setzt er ihn zurück, bleiben die Aufgaben-Haken stehen (nichts geht verloren). */
+const kursTasks = () => setting("kurs_aufgaben", {}) || {};
+const kaCount = (c, chId) => { const td = kursTasks(); return BK.allTasks(c).filter(t => t.ch === chId && td[BK.doneKey(c.id, t.key)]).length; };
+/** Teilstand je Checklisten-Punkt: { "6": { done, total, course, ch: [{ id, short, done, total }] } } (nur Punkte mit Aufgaben im Buch) */
+function kaPointMapFor(c) {
+  const td = kursTasks(), out = {};
+  BK.allTasks(c).forEach(t => t.points.forEach(p => {
+    const o = out[p] = out[p] || { done: 0, total: 0, course: c.id, ch: [] }, on = !!td[BK.doneKey(c.id, t.key)];
+    o.total++; if (on) o.done++;
+    let h = o.ch.find(x => x.id === t.ch); if (!h) { const chap = c.chapters.find(x => x.id === t.ch); h = { id: t.ch, short: chap ? chap.short : t.ch, done: 0, total: 0 }; o.ch.push(h); }
+    h.total++; if (on) h.done++;
+  }));
+  return out;
+}
+function kaPointMap(klausurId) { const c = LERNKURSE().find(x => x.klausur_id === klausurId && x.buch); return c ? kaPointMapFor(c) : {}; }
+const kaPointHtml = p => p ? '<span class="ck-p ka-p">' + progBar(Math.round(p.done / p.total * 100), p.done === p.total ? "g" : "") + '<i>' + p.done + ' von ' + p.total + ' Aufgaben</i></span>' : "";
+const kaPointTxt = (pm, nr) => "Zettel " + nr + (pm && pm[nr] ? " · " + pm[nr].done + "/" + pm[nr].total : "");
+async function kaSyncChecklist(c, nrs, m, onlyUp) {
+  const ck = c.klausur_id && klCheck(c.klausur_id); if (!ck || !(nrs || []).length) return;
+  const st = Object.assign({}, ck.st), flips = [];
+  nrs.forEach(nr => { nr = String(nr); if (!ck.items.some(i => String(i.nr) === nr)) return; const d = BK.pointDone(c, nr, m); if (d === null) return;
+    if (d && st[nr] !== "ok") { st[nr] = "ok"; flips.push(nr); } else if (!d && !onlyUp && st[nr] === "ok") st[nr] = "mid"; });
+  if (JSON.stringify(st) === JSON.stringify(ck.st || {})) return;
+  await klCheckSave(c.klausur_id, Object.assign({}, ck, { st }));
+  if (flips.length) toast("✅ Checkliste: Punkt " + flips.join(" und ") + " ist jetzt „Kann ich“");
+}
+async function kaToggle(c, key, on) {
+  const m = Object.assign({}, kursTasks()), k = BK.doneKey(c.id, key);
+  if (on) m[k] = todayISO(); else delete m[k];
+  await setSetting("kurs_aufgaben", m);
+  const t = BK.allTasks(c).find(x => x.key === key);
+  await kaSyncChecklist(c, t ? t.points : [], m, false);
+}
+/** Filip setzt in der Checkliste einen Punkt: bei ✅ werden die Aufgaben dieses Punkts im Buch abgehakt */
+async function kaFromChecklist(klausurId, nr, state) {
+  if (state !== "ok") return;
+  const c = LERNKURSE().find(x => x.klausur_id === klausurId && x.buch); if (!c) return;
+  const ks = BK.tasksByPoint(c)[String(nr)] || []; if (!ks.length) return;
+  const m = Object.assign({}, kursTasks()); let n = 0; ks.forEach(k => { const kk = BK.doneKey(c.id, k); if (!m[kk]) { m[kk] = todayISO(); n++; } });
+  if (!n) return;
+  await setSetting("kurs_aufgaben", m);
+  const pts = new Set(); BK.allTasks(c).filter(t => ks.includes(t.key)).forEach(t => t.points.forEach(p => pts.add(p)));
+  await kaSyncChecklist(c, [...pts], m, true);
+  toast("✏️ " + plural(n, "Aufgabe", "Aufgaben") + " im Buch abgehakt");
+}
+window.kaFromChecklist = kaFromChecklist;
 
 /* ----- Navigation ----- */
 function bkGo(a) {
