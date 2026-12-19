@@ -882,3 +882,29 @@ test("Funktionsgraph: Kurven werden am Rand abgeschnitten, nicht flachgedrückt"
   const hy = KD.plot({ fns: ["1/x"], x: [-2, 2], y: [-4, 4] });
   assert.ok((hy.match(/<polyline class="ln c1"/g) || []).length >= 2);
 });
+
+test("Lernbuch: Aufgaben haben stabile Haken-Schlüssel und Checklisten-Punkte; Punkt ist ✅, wenn alle Aufgaben fertig sind", () => {
+  const BK = require("../js/kurs-buch.js");
+  const mk = (h, extra) => ({ s: Object.assign({ h, ex: { q: "Berechnen Sie x.", steps: ["a"], a: "b" } }, extra || {}), i: 0 });
+  // Schlüssel = Kapitel + Überschrift; doppelte Überschrift bekommt #2 (Schlüssel bleiben eindeutig)
+  const g = BK.groupTasks([mk("Trainingsblatt A Level 1 · Nr. 1"), mk("Trainingsblatt A Level 1 · Nr. 1"), mk("Trainingsblatt A Level 1 · Nr. 2")], "kap");
+  assert.deepEqual(g.tasks.map(t => t.key), ["kap|Trainingsblatt A Level 1 · Nr. 1", "kap|Trainingsblatt A Level 1 · Nr. 1#2", "kap|Trainingsblatt A Level 1 · Nr. 2"]);
+  // Punkt-Zuordnung: einzeln, Liste oder keine
+  assert.deepEqual(BK.pointsOf({ punkt: "6" }), ["6"]);
+  assert.deepEqual(BK.pointsOf({ punkt: ["7", 8] }), ["7", "8"]);
+  assert.deepEqual(BK.pointsOf({}), []);
+  // ein Kurs mit drei Aufgaben: zwei gehören zu Punkt 6, eine zu Punkt 6 und 7
+  const c = { id: "k1", chapters: [{ id: "n", sec: [mk("Trainingsblatt N Level 1 · Nr. 1", { punkt: "6" }).s, mk("Trainingsblatt N Level 1 · Nr. 2", { punkt: "6" }).s, mk("Trainingsblatt N Level 1 · Nr. 3", { punkt: ["6", "7"] }).s] }] };
+  const keys = BK.allTasks(c).map(t => t.key);
+  assert.equal(keys.length, 3);
+  assert.deepEqual(BK.tasksByPoint(c)["6"], keys); assert.deepEqual(BK.tasksByPoint(c)["7"], [keys[2]]);
+  const done = {}; assert.equal(BK.pointDone(c, "6", done), false);
+  done[BK.doneKey("k1", keys[0])] = "2026-12-19"; done[BK.doneKey("k1", keys[1])] = "2026-12-19";
+  assert.equal(BK.pointDone(c, "6", done), false, "zwei von drei reichen nicht");
+  assert.equal(BK.pointDone(c, "7", done), false);
+  done[BK.doneKey("k1", keys[2])] = "2026-12-19";
+  assert.equal(BK.pointDone(c, "6", done), true); assert.equal(BK.pointDone(c, "7", done), true);
+  assert.equal(BK.pointDone(c, "3", done), null, "Punkt ohne Aufgaben: nicht entscheidbar, bleibt unberührt");
+  // Haken eines anderen Kurses zählen nicht
+  assert.equal(BK.pointDone(c, "6", { [BK.doneKey("anderer", keys[0])]: "x" }), false);
+});

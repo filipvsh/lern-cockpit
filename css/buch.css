@@ -210,3 +210,48 @@ a.fl-row:hover,summary.fl-row:hover{background:var(--fill)}
 .bk-sol b{font-weight:700}.bk-sol .bk-sub>span b,.bk-sol .bk-line b{background:#D8F0E0;border-radius:4px;padding:0 3px}
 .bk-sol .bk-fig-in{margin-top:10px}.bk-sol .bk-sub{margin:7px 0}
 .bk-hint b{font-weight:700}
+
+/* Wegweiser oben (Wo bin ich? · Kapitel zurück/weiter · Erklärung ↔ Aufgaben) */
+.bk-top{height:auto;min-height:56px;flex-wrap:wrap;row-gap:6px;padding-top:7px;padding-bottom:7px}
+.bk-wf{display:contents}
+.bk-wa{flex:none;width:38px;height:38px;border:0;border-radius:11px;background:var(--fill);font:inherit;font-size:24px;line-height:1;color:var(--bk-ink);cursor:pointer;display:grid;place-items:center;padding:0 0 3px}
+.bk-wa:hover{background:var(--fill-2)}.bk-wa.off{opacity:.28;cursor:default;background:var(--fill)}
+.bk-wl{min-width:0;flex:0 1 auto;line-height:1.15;padding:0 4px}
+.bk-wl small{display:block;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:#8A8576;font-weight:650}
+.bk-wl b{display:block;font-size:17px;font-weight:750;color:var(--bk-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bk-seg{margin-left:auto;display:flex;gap:2px;background:var(--fill);border-radius:13px;padding:3px}
+.bk-seg button{font:inherit;font-size:14.5px;font-weight:650;border:0;background:none;color:var(--text-2);padding:8px 15px;border-radius:10px;cursor:pointer;white-space:nowrap}
+.bk-seg button.on{background:#fff;color:var(--accent);box-shadow:0 1px 5px rgba(0,0,0,.2)}
+.bk-top .bk-tocbtn{margin-left:0}
+@media (max-width:760px){
+  .bk-top{padding:6px 8px;gap:6px}.bk-top .bk-back{order:1}.bk-wa:first-of-type{order:2}.bk-wl{order:3;flex:1;text-align:center}.bk-wa:last-of-type{order:4}.bk-top .bk-tocbtn{order:5}.bk-seg{order:6;flex:1 0 100%;margin-left:0}
+  .bk-seg button{flex:1;padding:9px 6px}.bk-wl b{font-size:16px}
+  .bk-top .bk-back{width:38px;height:38px;justify-content:center;padding:0;font-size:0;border-radius:11px;background:var(--fill)}.bk-top .bk-back svg{display:none}.bk-top .bk-back::before{content:"✕";font-size:16px;font-weight:700;color:var(--text-2)}
+  .bk-tocbtn{font-size:0;padding:8px 11px}.bk-tocbtn::before{content:"☰";font-size:18px}
+}
+/* Alle Kapitel (Seite 2 und seitliche Übersicht) */
+.bk-tsub{font-size:13.5px;color:var(--text-2);margin:-2px 0 10px}
+.bk-tc{display:grid;grid-template-columns:30px minmax(0,1fr);gap:4px 12px;align-items:start;padding:11px 4px;border-top:1px solid #EFEBDD;cursor:default}
+.bk-tc:hover{background:none}
+.bk-tc .n{align-self:start;margin-top:1px;width:30px;height:30px;font-size:14px}
+.bk-tc .m{min-width:0}.bk-tc .m b{display:block;font-size:16.5px;font-weight:700;line-height:1.25;overflow-wrap:normal;word-break:normal;hyphens:manual}
+.bk-tc .m small{display:block;font-size:13px;color:var(--text-2);margin-top:2px}.bk-tc .m small .ok{color:var(--green,#2F7D49);font-weight:650}
+.bk-tc .p{grid-column:2;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-start;margin-top:4px}
+.bk-tc .p button{font:inherit;font-size:14px;font-weight:650;color:var(--bk-blue);background:var(--bk-blue-bg);border:0;border-radius:10px;padding:9px 14px;cursor:pointer;white-space:nowrap}
+.bk-tc .p button:hover{background:#DDE3FA}
+.bk-tca{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 4px}.bk-tca .p{margin:0}.bk-tca .m b{font-size:15.5px}
+
+/* Aufgabe: Themenzeile + Abhaken */
+.bk-thead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;margin:0 0 7px}
+.bk-th{font-size:13px;font-weight:600;line-height:1.3;color:var(--bk-blue);background:var(--bk-blue-bg);border-radius:8px;padding:4px 10px}
+.bk-th b{font-weight:750}.bk-th i{font-style:normal;font-weight:550;color:#6B6757}
+.bk-done{margin-left:auto;display:inline-flex;align-items:center;gap:8px;font-size:13.5px;font-weight:650;color:var(--text-2);cursor:pointer;padding:5px 12px 5px 8px;border-radius:10px;background:var(--fill);user-select:none}
+.bk-done:hover{background:var(--fill-2)}
+.bk-done input{width:20px;height:20px;margin:0;accent-color:#2F7D49;cursor:pointer}
+.bk-task.done .bk-done{background:#E3F3E8;color:#256B3B}
+.bk-task.done .bk-tnum{background:#2F7D49;font-size:0}.bk-task.done .bk-tnum::before{content:"✓";font-size:18px}
+.bk-prog{color:#256B3B;font-weight:700;white-space:nowrap}
+.bk-ahead .bk-prog{display:block;margin-top:6px;color:#C9F2D6}
+/* Teilstand eines Checklisten-Punkts (Aufgaben im Buch) */
+.ck-main .ka-p{max-width:280px;margin-top:3px}
+.ka-card{max-width:760px;margin-bottom:var(--s4);display:flex;flex-direction:column;gap:8px}.ka-card .prog{max-width:420px}.ka-links{display:flex;flex-wrap:wrap;gap:8px}
