@@ -87,5 +87,41 @@
   function spreadOf(page, n, cols) { return cols === 2 ? Math.floor((Math.max(1, Math.min(page, n)) - 1) / 2) : Math.max(1, Math.min(page, n)) - 1; }
   const spreadCount = (n, cols) => cols === 2 ? Math.ceil(n / 2) : n;
 
-  return { kindOf, isFigureOnly, splitChapter, taskInfo, exampleHead, paginate, layout, spreadOf, spreadCount, ARTEN };
+  /** Wohin gehört ein Bild-Abschnitt? "loesung" = erscheint erst in der Lösung („Kontrolle …“, oder s.bild = "loesung"), sonst "aufgabe" */
+  const figRole = s => (s && (s.bild === "loesung" || s.bild === "aufgabe")) ? s.bild : (/^Kontrolle/i.test(String((s && s.h) || "")) ? "loesung" : "aufgabe");
+
+  /** Aufgabenliste (aus splitChapter) → Aufgaben mit ihren Bildern: Bild-Abschnitte hängen an der Aufgabe davor
+      (stehen sie vor der ersten Aufgabe, an der ersten). Ohne Aufgabe bleiben sie "orphans". */
+  function groupTasks(aufg) {
+    const tasks = []; let lead = [];
+    (aufg || []).forEach(x => {
+      if (isFigureOnly(x.s)) { const f = { s: x.s, i: x.i, role: figRole(x.s) }; if (tasks.length) tasks[tasks.length - 1].figs.push(f); else lead.push(f); }
+      else tasks.push({ s: x.s, i: x.i, figs: tasks.length ? [] : lead.splice(0) });
+    });
+    return { tasks, orphans: lead };
+  }
+
+  /** Operatoren aus dem Aufgabentext (bis zu 3, in Reihenfolge des Auftretens) mit dem, was auf das Blatt gehört
+      (Wortlaut wie im Kapitel „Operatoren“ des Kurses). */
+  const OPERATOREN = [
+    ["angeben, nennen", /\b(gib|geben sie|nenne|nennen sie)\b/i, "nur das Ergebnis, sauber notiert"],
+    ["entscheiden", /\b(entscheide|entscheiden sie)\b/i, "nur die Entscheidung hinschreiben"],
+    ["berechnen", /\b(berechne|berechnen sie)\b/i, "Ansatz, alle Rechenschritte, Ergebnis"],
+    ["bestimmen, ermitteln", /\b(bestimme|bestimmen sie|ermittle|ermitteln sie)\b/i, "Ansatz + Rechnung oder Ansatz + GeoGebra-Befehl + Ergebnis"],
+    ["untersuchen", /\b(untersuche|untersuchen sie)\b/i, "wie bestimmen – und am Ende ein Ergebnis-Satz"],
+    ["begründen, nachweisen, zeigen", /\b(begründe|begründen sie|zeige|zeigen sie|weise|weisen sie)\b/i, "Rechnung oder Argument mit Fachbegriffen, dann „Also gilt …“"],
+    ["beschreiben", /\b(beschreibe|beschreiben sie)\b/i, "ganze Sätze mit Fachbegriffen, keine Begründung"],
+    ["erläutern", /\b(erläutere|erläutern sie)\b/i, "Sätze: was wurde gemacht und warum"],
+    ["deuten, interpretieren", /\b(deute|deuten sie|interpretiere|interpretieren sie)\b/i, "ein Satz mit Zahl + Einheit"],
+    ["beurteilen", /\b(beurteile|beurteilen sie)\b/i, "Urteil mit Begründung: „… stimmt (nicht), weil …“"],
+    ["skizzieren", /\b(skizziere|skizzieren sie)\b/i, "Achsen, Nullstellen, Verlauf – nicht jeder Punkt genau"],
+    ["zeichnen", /\b(zeichne|zeichnen sie)\b/i, "Wertetabelle, Punkte eintragen, sauber verbinden"]
+  ];
+  function operatorsIn(q) {
+    const t = String(q || ""), hits = [];
+    OPERATOREN.forEach(([name, re, write]) => { const m = re.exec(t); if (m) hits.push({ name, write, at: m.index }); });
+    return hits.sort((a, b) => a.at - b.at).slice(0, 3).map(({ name, write }) => ({ name, write }));
+  }
+
+  return { figRole, groupTasks, operatorsIn, kindOf, isFigureOnly, splitChapter, taskInfo, exampleHead, paginate, layout, spreadOf, spreadCount, ARTEN };
 });

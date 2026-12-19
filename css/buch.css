@@ -140,7 +140,7 @@ a.fl-row:hover,summary.fl-row:hover{background:var(--fill)}
 .bk-tnum{flex:none;min-width:36px;height:36px;padding:0 8px;border-radius:18px;background:var(--bk-blue);color:#fff;font-weight:800;font-size:16px;display:grid;place-items:center;margin-top:1px}
 .bk-tmain{flex:1;min-width:0}
 .bk-tsrc{font-size:12px;color:#6B6757;line-height:1.35;margin-bottom:4px}.bk-tsrc b{color:var(--bk-ink)}
-.bk-q{font-size:16px;line-height:1.6;font-weight:560;overflow-wrap:anywhere}
+.bk-q{font-size:16px;line-height:1.6;font-weight:430;overflow-wrap:anywhere}
 .bk-ex{margin-top:2px}
 .bk-steps{margin:8px 0 0;padding-left:22px;font-size:15px;line-height:1.55}.bk-steps li{margin:3px 0}
 .bk-sol{margin-top:8px;background:var(--bk-green-bg);border:1.5px solid var(--bk-green-line);border-radius:10px;padding:8px 12px;font-size:15.5px;line-height:1.55}.bk-sol>b{display:block;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:#2F7D49;margin-bottom:2px}
@@ -188,3 +188,25 @@ a.fl-row:hover,summary.fl-row:hover{background:var(--fill)}
 .bk-sheet{padding-bottom:4px}
 .bk-b .ku-drh{font-size:13px}
 .bk-tc .t{overflow-wrap:break-word}.bk-tc .p button{flex:none}
+/* Funktionsgraphen (Mathe) – js/kurs-db.js plot() */
+.mpl{width:100%;height:auto;display:block;background:#fff;border-radius:10px}
+.mpl .bg{fill:#fff}.mpl .gr{stroke:#E6E4DC;stroke-width:1}.mpl .ax{stroke:#4B4B52;stroke-width:1.7}.mpl .ah{fill:#4B4B52}.mpl .tc{stroke:#4B4B52;stroke-width:1.4}
+.mpl .tk,.mpl .al,.mpl .lb,.mpl .ml,.mpl .lg{paint-order:stroke;stroke:#fff;stroke-width:3.6px;stroke-linejoin:round}
+.mpl .tk{font-size:13.5px;font-weight:600;fill:#5E5E66;font-variant-numeric:tabular-nums}
+.mpl .al{font-size:15px;font-weight:700;font-style:italic;fill:#2B2B30}
+.mpl .tt{font-size:15px;font-weight:700;fill:#1C1C1E}
+.mpl .ln{fill:none;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
+.mpl .ln.c1,.mpl .lk.c1{stroke:var(--accent,#3B4FD1)}.mpl .ln.c2,.mpl .lk.c2{stroke:#D97706}.mpl .ln.c3,.mpl .lk.c3{stroke:#15803D}.mpl .ln.c4,.mpl .lk.c4{stroke:#DC2626}
+.mpl .lk{stroke-width:3.4;stroke-linecap:round}
+.mpl .lb{font-size:15px;font-weight:700}.mpl .lc1{fill:var(--accent,#3B4FD1)}.mpl .lc2{fill:#B45309}.mpl .lc3{fill:#15803D}.mpl .lc4{fill:#B91C1C}
+.mpl .ml{font-size:14px;font-weight:700;fill:#1C1C1E}.mpl .mk{fill:#1C1C1E;stroke:#fff;stroke-width:2}
+.mpl .lg{font-size:14px;font-weight:600;fill:#2B2B30;stroke:none}
+
+/* Aufgaben: Operator-Zeile, Bilder in der Aufgabe bzw. in der Lösung, Ergebnisse hervorgehoben */
+.bk-op{margin:8px 0 2px;padding:6px 10px;border-left:3px solid var(--bk-blue);background:#F1F3FC;border-radius:0 8px 8px 0;font-size:13.5px;line-height:1.45;color:#3A3F5C}
+.bk-op>span{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:var(--bk-blue);margin-bottom:1px}
+.bk-op b{font-weight:700}
+.bk-fig-in{margin:8px 0 2px}.bk-fig-in .bk-cap{text-align:center}
+.bk-sol b{font-weight:700}.bk-sol .bk-sub>span b,.bk-sol .bk-line b{background:#D8F0E0;border-radius:4px;padding:0 3px}
+.bk-sol .bk-fig-in{margin-top:10px}.bk-sol .bk-sub{margin:7px 0}
+.bk-hint b{font-weight:700}

@@ -75,14 +75,84 @@
       g += '<text x="' + (lw - 8) + '" y="' + (y + 15) + '" text-anchor="end" class="e-s">' + esc(String(r[0]).slice(0, 22)) + '</text><rect x="' + lw + '" y="' + y + '" width="' + rnd6(w).toFixed(1) + '" height="20" rx="4" class="e-b' + (i % 3 + 1) + '"/><text x="' + (lw + w + 6).toFixed(1) + '" y="' + (y + 15) + '" class="e-t">' + esc(r[2] != null ? r[2] : MK.fmt(+r[1])) + '</text>'; y += 28; });
     return '<svg class="eks" viewBox="0 0 ' + W + ' ' + (y + 4) + '" role="img" aria-label="' + esc(title || "Balkendiagramm") + '">' + g + '</svg>';
   }
-  /** Funktionsgraph: { fns:["x^2", {f:"2x+1", label:"g"}], x:[-3,3], y:[-1,9], xl, yl, title, marks:[{x,y,label}] } */
+  /** Funktionsgraph (Mathe): { fns:["x^2", {f:"2x+1", label:"g"}], x:[-3,3], y:[-1,9], xl, yl, title, xpi, marks:[{x,y,label}] }
+      Kurven werden am Rand sauber abgeschnitten (nicht flachgedrückt), Achsen laufen durch den Ursprung,
+      Beschriftungen weichen Kurven und einander aus. xpi:true → Strichmarken bei Vielfachen von π/2. */
   function plot(p) {
+    const W = p.w || (typeof window !== "undefined" && window.innerWidth && window.innerWidth < 600 ? 340 : 440), N = 320, PI = Math.PI;
     const [x0, x1] = p.x; const fns = p.fns.map(f => typeof f === "string" ? { f } : f);
-    const pts = fns.map(f => PK.curve(x => { try { return expr(f.f, { x }); } catch (e) { return NaN; } }, x0, x1, 120));
-    let y0, y1; if (p.y) [y0, y1] = p.y; else { const ys = pts.flat().map(q => q[1]).filter(isFinite); y0 = Math.min(0, Math.min.apply(null, ys)); y1 = Math.max(0, Math.max.apply(null, ys)); }
-    const lines = []; pts.forEach((ps, k) => { let seg = []; const push = () => { if (seg.length > 1) lines.push({ pts: seg, c: k % 4 + 1, label: lines.some(l => l.k === k) ? null : fns[k].label, k }); seg = []; };
-      ps.forEach(q => { if (!isFinite(q[1]) || q[1] < y0 - (y1 - y0) || q[1] > y1 + (y1 - y0)) push(); else seg.push(q); }); push(); });
-    return PK.svg({ w: p.w || 360, h: p.h || 260, x: PK.axis(x0, x1, 6), y: PK.axis(y0, y1, 5), xl: p.xl || "x", yl: p.yl || "y", title: p.title, lines, marks: p.marks || [] });
+    const samp = fns.map(f => { const o = []; for (let i = 0; i <= N; i++) { const x = x0 + (x1 - x0) * i / N; let y; try { y = expr(f.f, { x }); } catch (e) { y = NaN; } o.push([x, typeof y === "number" ? y : NaN]); } return o; });
+    let y0, y1;
+    if (p.y) { y0 = +p.y[0]; y1 = +p.y[1]; } else { const ys = samp.reduce((a, s) => a.concat(s.map(q => q[1]).filter(isFinite)), []); y0 = Math.min(0, Math.min.apply(null, ys)); y1 = Math.max(0, Math.max.apply(null, ys)); const pad = (y1 - y0) * 0.08 || 1; y0 -= pad; y1 += pad; }
+    const nice = (range, n) => { const raw = Math.abs(range) / n || 1, pw = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / pw; return (m <= 1.5 ? 1 : m <= 3 ? 2 : m <= 7 ? 5 : 10) * pw; };
+    const fmt = v => String(Math.round(v * 100) / 100).replace(".", ",").replace("-", "−");
+    const piLab = k => { if (k === 0) return "0"; const s = k < 0 ? "−" : "", a = Math.abs(k); if (a % 2 === 0) return s + (a === 2 ? "" : a / 2) + "π"; return s + (a === 1 ? "" : a) + "π/2"; };
+    // Titel (bei Bedarf zweizeilig)
+    let tl = []; if (p.title) { const maxc = Math.floor((W - 16) / 7.8); String(p.title).split(" ").forEach(w => { const cur = tl.length ? tl[tl.length - 1] : null; if (cur !== null && (cur + " " + w).length <= maxc) tl[tl.length - 1] = cur + " " + w; else tl.push(w); }); }
+    // Legende bei langen Namen, sonst Beschriftung direkt an der Kurve
+    const legend = fns.some(f => f.label && String(f.label).length > 9);
+    const legItems = legend ? fns.map((f, k) => f.label ? { k, label: String(f.label), w: 36 + String(f.label).length * 7.6 } : null).filter(Boolean) : [];
+    const L = 42, R = 30;
+    const legRows = []; { let row = [], used = 0; legItems.forEach(it => { if (row.length && used + it.w > W - L - 8) { legRows.push(row); row = []; used = 0; } row.push(it); used += it.w; }); if (row.length) legRows.push(row); }
+    const Tp = (tl.length ? 10 + tl.length * 18 : 8) + 26, B = 30 + legRows.length * 22 + (legRows.length ? 4 : 0);
+    const pw = W - L - R, ph = Math.max(200, Math.min(290, Math.round(pw * 0.62))), H = Tp + ph + B;
+    const sx = x => L + (x - x0) / (x1 - x0) * pw, sy = y => Tp + ph - (y - y0) / (y1 - y0) * ph;
+    const n = v => (Math.round(v * 10) / 10);
+    const axX = x0 <= 0 && x1 >= 0 ? sx(0) : sx(x0), axY = y0 <= 0 && y1 >= 0 ? sy(0) : (y0 > 0 ? sy(y0) : sy(y1));
+    let g = '<rect class="bg" x="' + L + '" y="' + Tp + '" width="' + pw + '" height="' + ph + '"/>';
+    // Teilstriche
+    const xs = p.xpi ? PI / 2 : nice(x1 - x0, 7), ys = nice(y1 - y0, 6);
+    const xt = [], yt = []; for (let k = Math.ceil(x0 / xs - 1e-9); k * xs <= x1 + 1e-9; k++) xt.push(k); for (let k = Math.ceil(y0 / ys - 1e-9); k * ys <= y1 + 1e-9; k++) yt.push(k);
+    xt.forEach(k => { const x = k * xs; g += '<line class="gr" x1="' + n(sx(x)) + '" y1="' + n(sy(y0)) + '" x2="' + n(sx(x)) + '" y2="' + n(sy(y1)) + '"/>'; });
+    yt.forEach(k => { const y = k * ys; g += '<line class="gr" x1="' + n(sx(x0)) + '" y1="' + n(sy(y)) + '" x2="' + n(sx(x1)) + '" y2="' + n(sy(y)) + '"/>'; });
+    // Achsen mit Pfeilen
+    g += '<line class="ax" x1="' + n(sx(x0)) + '" y1="' + n(axY) + '" x2="' + n(sx(x1) + 8) + '" y2="' + n(axY) + '"/><path class="ah" d="M' + n(sx(x1) + 14) + ' ' + n(axY) + 'l-9 -4.5v9z"/>';
+    g += '<line class="ax" x1="' + n(axX) + '" y1="' + n(sy(y0)) + '" x2="' + n(axX) + '" y2="' + n(sy(y1) - 8) + '"/><path class="ah" d="M' + n(axX) + ' ' + n(sy(y1) - 14) + 'l-4.5 9h9z"/>';
+    let tg = ""; const both0 = x0 < 0 && x1 > 0 && y0 < 0 && y1 > 0;
+    const skX0 = x0 === 0 && y0 < 0 && y1 > 0, skY0 = y0 === 0 && x0 <= 0 && x1 > 0;   // die „0“ steht nur einmal am Ursprung
+    xt.forEach(k => { if (k === 0 && both0) return; const x = k * xs; tg += '<line class="tc" x1="' + n(sx(x)) + '" y1="' + n(axY - 3.5) + '" x2="' + n(sx(x)) + '" y2="' + n(axY + 3.5) + '"/>'; });
+    yt.forEach(k => { if (k === 0 && both0) return; const y = k * ys; tg += '<line class="tc" x1="' + n(axX - 3.5) + '" y1="' + n(sy(y)) + '" x2="' + n(axX + 3.5) + '" y2="' + n(sy(y)) + '"/>'; });
+    // Achsenbeschriftung
+    const xl = String(p.xl || "x"), yl = String(p.yl || "y");
+    g += xl.length <= 2 ? '<text class="al" x="' + n(sx(x1) + 20) + '" y="' + n(axY + 5) + '">' + esc(xl) + '</text>' : '<text class="al" x="' + n(sx(x1)) + '" y="' + n(axY - 9) + '" text-anchor="end">' + esc(xl) + '</text>';
+    g += '<text class="al" x="' + n(axX + 9) + '" y="' + n(Tp - 12) + '"' + (axX + 9 + yl.length * 7.5 > W - 6 ? ' text-anchor="end"' : "") + '>' + esc(yl) + '</text>';
+    // Kurven (sauber am Rand abgeschnitten, Pole werden nicht verbunden)
+    const clip = ps => { const segs = []; let cur = null; const end = () => { if (cur && cur.length > 1) segs.push(cur); cur = null; }; const add = q => { (cur || (cur = [])).push(q); };
+      for (let i = 0; i < ps.length; i++) { const [xa, ya] = ps[i], inA = isFinite(ya) && ya >= y0 && ya <= y1;
+        if (i === 0) { if (inA) add([xa, ya]); continue; }
+        const [xp, yp] = ps[i - 1]; if (!isFinite(yp) || !isFinite(ya)) { end(); if (inA) add([xa, ya]); continue; }
+        const inP = yp >= y0 && yp <= y1;
+        if ((yp > y1 && ya < y0) || (yp < y0 && ya > y1)) { end(); continue; }
+        if (inP && inA) { add([xa, ya]); continue; }
+        const cross = yy => [xp + (xa - xp) * (yy - yp) / (ya - yp), yy];
+        if (inP) { add(cross(ya > y1 ? y1 : y0)); end(); } else if (inA) { end(); add(cross(yp > y1 ? y1 : y0)); add([xa, ya]); } else end(); }
+      end(); return segs; };
+    const dots = []; const curves = [];
+    samp.forEach((ps, k) => { const segs = clip(ps), c = k % 4 + 1; segs.forEach(sg => { const px = sg.map(q => [n(sx(q[0])), n(sy(q[1]))]); px.forEach(q => dots.push(q)); g += '<polyline class="ln c' + c + '" points="' + px.map(q => q.join(",")).join(" ") + '"/>'; }); curves.push({ segs, c, f: fns[k] }); });
+    // Beschriftungen platzieren: weicht Kurven und anderen Beschriftungen aus
+    const xlabW = k => (p.xpi ? piLab(k) : fmt(k * xs)).length * 7 + 4;
+    let cB = 0, cA = 0; xt.forEach(k => { if (k === 0 && (both0 || skX0)) return; const X = sx(k * xs), w = xlabW(k); dots.forEach(q => { if (q[0] >= X - w / 2 && q[0] <= X + w / 2) { if (q[1] >= axY + 5 && q[1] <= axY + 22) cB++; else if (q[1] >= axY - 22 && q[1] <= axY - 5) cA++; } }); });
+    const side = cB <= cA ? 1 : -1, xdy = side > 0 ? 18 : -9, bx0 = side > 0 ? axY + 5 : axY - 22;
+    xt.forEach(k => { if (k === 0 && (both0 || skX0)) return; tg += '<text class="tk" x="' + n(sx(k * xs)) + '" y="' + n(axY + xdy) + '" text-anchor="middle">' + (p.xpi ? piLab(k) : fmt(k * xs)) + '</text>'; });
+    yt.forEach(k => { if (k === 0 && (both0 || skY0)) return; const y = k * ys; tg += '<text class="tk" x="' + n(axX - 8) + '" y="' + n(sy(y) + 4.5) + '" text-anchor="end">' + fmt(y) + '</text>'; });
+    if (both0) tg += '<text class="tk" x="' + n(axX + 9) + '" y="' + n(axY + xdy) + '">0</text>';
+    for (let X = sx(x0); X <= sx(x1) + 10; X += 3) dots.push([X, axY]); for (let Y = sy(y0); Y >= sy(y1) - 10; Y -= 3) dots.push([axX, Y]);
+    const occ = []; const boxOf = (x, y, w, a) => { const x1_ = a === "end" ? x - w : a === "middle" ? x - w / 2 : x; return [x1_ - 2, y - 13, x1_ + w + 2, y + 4]; };
+    const score = b => { let s = 0; dots.forEach(q => { if (q[0] >= b[0] && q[0] <= b[2] && q[1] >= b[1] && q[1] <= b[3]) s++; }); occ.forEach(o => { if (b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]) s += 40; }); if (b[0] < L + 2 || b[2] > W - 4 || b[1] < Tp + 2 || b[3] > Tp + ph - 2) s += 60; return s; };
+    const put = (text, cands, cls) => { const w = text.length * 7.2 + 2; let best = null; cands.forEach(c => { const b = boxOf(c[0], c[1], w, c[2]), s = score(b); if (!best || s < best.s) best = { s, c, b }; }); occ.push(best.b); return '<text class="' + cls + '" x="' + n(best.c[0]) + '" y="' + n(best.c[1]) + '" text-anchor="' + best.c[2] + '">' + esc(text) + '</text>'; };
+    xt.forEach(k => { if (k === 0 && (both0 || skX0)) return; const w = xlabW(k); occ.push([sx(k * xs) - w / 2, bx0, sx(k * xs) + w / 2, bx0 + 17]); });
+    yt.forEach(k => { if (k === 0 && (both0 || skY0)) return; const y = k * ys, w = fmt(y).length * 7 + 4; occ.push([axX - 8 - w, sy(y) - 9, axX - 6, sy(y) + 7]); });
+    if (both0) occ.push([axX + 7, bx0, axX + 20, bx0 + 17]);
+    let lab = "";
+    (p.marks || []).forEach(m => { const X = sx(m.x), Y = sy(m.y); occ.push([X - 7, Y - 7, X + 7, Y + 7]); });
+    (p.marks || []).forEach(m => { if (!m.label) return; const X = sx(m.x), Y = sy(m.y); lab += put(String(m.label), [[X + 9, Y - 9, "start"], [X - 9, Y - 9, "end"], [X + 9, Y + 19, "start"], [X - 9, Y + 19, "end"], [X, Y - 14, "middle"], [X, Y + 22, "middle"]], "ml"); });
+    if (!legend) curves.forEach(cv => { if (!cv.f.label || !cv.segs.length) return; const sg = cv.segs[cv.segs.length - 1], cands = []; [1, 0.92, 0.84, 0.74].forEach(fr => { const q = sg[Math.min(sg.length - 1, Math.floor((sg.length - 1) * fr))], X = sx(q[0]), Y = sy(q[1]); cands.push([X - 8, Y - 10, "end"], [X - 8, Y + 19, "end"], [X + 8, Y - 10, "start"], [X + 8, Y + 19, "start"]); }); lab += put(String(cv.f.label), cands, "lb c" + cv.c); });
+    g += tg + lab.replace(/class="lb c(\d)"/g, 'class="lb lc$1"').replace(/class="ml"/g, 'class="ml"');
+    (p.marks || []).forEach(m => { g += '<circle class="mk" cx="' + n(sx(m.x)) + '" cy="' + n(sy(m.y)) + '" r="5"/>'; });
+    // Legende
+    legRows.forEach((row, ri) => { let x = L; const y = Tp + ph + 38 + ri * 22; row.forEach(it => { g += '<line class="lk c' + (it.k % 4 + 1) + '" x1="' + x + '" y1="' + (y - 4) + '" x2="' + (x + 22) + '" y2="' + (y - 4) + '"/><text class="lg" x="' + (x + 28) + '" y="' + y + '">' + esc(it.label) + '</text>'; x += it.w; }); });
+    if (tl.length) g = tl.map((t, i) => '<text class="tt" x="' + W / 2 + '" y="' + (22 + i * 18) + '" text-anchor="middle">' + esc(t) + '</text>').join("") + g;
+    return '<svg class="mpl" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc((p.title || "Funktionsgraph") + (fns.length ? ": " + fns.map(f => f.label || f.f).join(", ") : "")) + '">' + g + '</svg>';
   }
   /** Eigene Skizze: nur harmlose SVG-Elemente, keine Skripte/Links/Ereignisse */
   const SVG_TAGS = ["svg", "g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan", "defs", "marker", "title"];
@@ -100,7 +170,7 @@
     if (Array.isArray(s.bars) && s.bars.length) svgs.push(bars(s.bars, s.barsTitle));
     if (s.svg) { const c = cleanSvg(s.svg); if (c) svgs.push(c); }
     h += svgs.map(x => '<div class="ku-fig ku-ill">' + x + '</div>').join("");
-    if (s.plot && PK) h += '<div class="ku-fig">' + plot(s.plot) + '</div>';
+    if (s.plot) h += '<div class="ku-fig">' + plot(s.plot) + '</div>';
     return { html: h, svgs };
   }
 

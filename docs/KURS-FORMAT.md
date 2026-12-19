@@ -48,7 +48,7 @@ Im Plan: `{ "t": "…", "lernen": "<Kapitel-id>" }` (oder `true`) springt ins Be
 | `tbl` | Tabelle, erste Zeile = Kopf |
 | `flow` | Fließdiagramm / Wirkungskette: `["Schritt", ["Schritt", "Zusatz"], …]` |
 | `bars` | Balkendiagramm: `[["Name", Zahl, "Anzeige"]]`, Titel in `barsTitle` |
-| `plot` | Funktionsgraph: `{ "fns": ["x^2", {"f": "2x+1", "label": "g"}], "x": [-3, 3], "y": [-1, 9], "xl", "yl", "title", "marks": [{"x","y","label"}] }` |
+| `plot` | Funktionsgraph: `{ "fns": ["x^2", {"f": "2x+1", "label": "g"}], "x": [-3, 3], "y": [-1, 9], "xl", "yl", "title", "marks": [{"x","y","label"}], "xpi": true }` – Kurven werden am Rand sauber abgeschnitten (Pole werden nicht verbunden), Achsen laufen durch den Ursprung, Beschriftungen weichen den Kurven aus; `"xpi": true` setzt die Teilstriche bei Vielfachen von π/2 (Sinus-Bilder); lange Kurvennamen (> 9 Zeichen) kommen in eine Legende |
 | `svg` | eigene Skizze (nur Formen und Text; keine Links, Skripte, Bilder). `viewBox` ca. 420 breit, Schrift über Klassen `e-t` (fett), `e-s` (klein), Kästen `e-b1/2/3`, Pfeile `e-ar` |
 | `ex` | Beispiel zum Aufdecken: `{ "q", "steps": [ … ], "a" }` |
 | `drill` | Begriffe des Kapitels **direkt im Abschnitt eintippen** (Erklärung → Begriff, sofort richtig/falsch, Falsches kommt noch mal): `true` = alle, Zahl = die ersten n, oder Liste `["Begriff", …]` aus `terms` (seit Version 43) |
@@ -79,7 +79,7 @@ Eintippen, Karteikarten, Zuordnen und „Nur die schweren“. Der Stand der drei
 
 ## Lernbuch (`"buch": true`)
 
-Das Buch entsteht aus den Kapiteln, ohne neue Felder: Abschnitte mit `ex` sind Beispiele, Abschnitte, deren Überschrift mit „Trainingsblatt“, „Lerntheke“, „Gruppenblatt“, „Aufgabe“ beginnt (oder „Kontrolle zu …“/„Bild zu …“ als zugehöriges Bild), sind Aufgaben; alles andere ist Erklärung. Optional legt `"art": "erklaerung" | "beispiel" | "aufgabe"` am Abschnitt selbst fest, was er ist. Pro Kapitel gibt es einen Erklärteil und einen Aufgabenteil, dazu den Anhang (Fachbegriffe, Videos, Merkblatt, Am Gerät rechnen, Probe). `tip` steht im Buch in der Randspalte (bei Aufgaben als aufdeckbarer Hinweis), `f` als blauer Merke-Kasten.
+Das Buch entsteht aus den Kapiteln, ohne neue Felder: Abschnitte mit `ex` sind Beispiele, Abschnitte, deren Überschrift mit „Trainingsblatt“, „Lerntheke“, „Gruppenblatt“, „Aufgabe“ beginnt (oder „Kontrolle zu …“/„Bild zu …“ als zugehöriges Bild), sind Aufgaben; alles andere ist Erklärung. Optional legt `"art": "erklaerung" | "beispiel" | "aufgabe"` am Abschnitt selbst fest, was er ist. Pro Kapitel gibt es einen Erklärteil und einen Aufgabenteil, dazu den Anhang (Fachbegriffe, Videos, Merkblatt, Am Gerät rechnen, Probe). Bild-Abschnitte („Kontrolle zu …“/„Bild zu …“, nur ein Bild, keine Aufgabe) hängen im Buch an der Aufgabe davor: „Kontrolle …“ erscheint erst in der Lösung, „Bild zu …“ steht bei der Aufgabe; mit `"bild": "loesung"` bzw. `"bild": "aufgabe"` am Abschnitt lässt sich das festlegen. Unter jeder Aufgabe zeigt das Buch „Das verlangt der Operator“ (aus den Operator-Wörtern im Aufgabentext, Wortlaut wie im Kapitel „Operatoren“). Pro Aufgabe: `ex.steps` = Hinweise (ganze Sätze, einzeln aufdeckbar, ohne das Ergebnis zu verraten), `ex.a` = Lösung mit Lösungsweg – eine Zeile je Teil `(a) … → **Ergebnis**`, Fortsetzungszeilen mit zwei Leerzeichen; `**…**` hebt das Ergebnis hervor. `tip` steht im Buch in der Randspalte (bei Aufgaben als aufdeckbarer Hinweis), `f` als blauer Merke-Kasten.
 
 ## `sheet` (Merkblatt)
 
