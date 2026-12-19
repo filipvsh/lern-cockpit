@@ -804,3 +804,34 @@ test("Rechner: Anzeige mit Komma und ohne Rundungsreste", () => {
   assert.equal(RK.fmt(255 / 4.5), "56,66666667");
   assert.equal(RK.fmt(1298), "1298");
 });
+
+
+/* ---------- Lernbuch (js/kurs-buch.js) ---------- */
+test("Lernbuch: Abschnitte werden eingeordnet, Aufgaben-Überschriften gelesen", () => {
+  const BK = require("../js/kurs-buch.js");
+  assert.equal(BK.kindOf({ h: "Trainingsblatt Transformationen Level 1 · Nr. 2", ex: { q: "a", steps: ["b"], a: "c" } }), "aufgabe");
+  assert.equal(BK.kindOf({ h: "Muster 1 – Nullstellen", ex: { q: "a", steps: ["b"], a: "c" } }), "beispiel");
+  assert.equal(BK.kindOf({ h: "Satz vom Nullprodukt", t: "x" }), "erklaerung");
+  assert.equal(BK.kindOf({ h: "Satz vom Nullprodukt", t: "x", art: "aufgabe" }), "aufgabe");
+  assert.deepEqual(BK.taskInfo({ h: "Trainingsblatt Transformationen Level 1 · Nr. 2" }), { src: "Trainingsblatt Transformationen", stufe: "Level 1", nr: "2", extra: "" });
+  const t = BK.taskInfo({ h: "Lerntheke Ganzrationale Funktionen · Standardaufgabe Nr. 9 b)" }); assert.equal(t.nr, "9 b"); assert.equal(t.extra, "");
+  const sp = BK.splitChapter({ sec: [{ h: "Erklärung", t: "x" }, { h: "Aufgabe 1", ex: { q: "a", steps: ["b"], a: "c" } }, { h: "Muster 1 – A", ex: { q: "a", steps: ["b"], a: "c" } }] });
+  assert.deepEqual(sp.erkl.map(x => x.i), [0, 2]); assert.deepEqual(sp.aufg.map(x => x.i), [1]);
+});
+test("Lernbuch: Seiten füllen, Kapitel beginnen links, nichts geht verloren", () => {
+  const BK = require("../js/kurs-buch.js");
+  assert.deepEqual(BK.paginate([300, 300, 300, 100], 700), [[0, 1], [2, 3]]);
+  assert.deepEqual(BK.paginate([900, 100], 700), [[0], [1]]);
+  const parts = [{ id: "k:a", opener: true, heights: [400, 400, 400] }, { id: "a:a", heights: [200] }, { id: "k:b", opener: true, heights: [100] }];
+  const L = BK.layout(parts, 700, { pageOffset: 2, parity: true });
+  assert.equal(L.start["k:a"], 3); assert.equal(L.start["k:b"] % 2, 1, "Kapitelanfang auf linker Seite");
+  assert.equal(L.pages.filter(p => p.part === 0).reduce((n, p) => n + p.blocks.length, 0), 3);
+  const L1 = BK.layout(parts, 700, { pageOffset: 2, parity: false }); assert.ok(!L1.pages.some(p => p.blank));
+});
+test("Kurs-DB: buch-Flag wird nur bei true durchgereicht", () => {
+  const KD = require("../js/kurs-db.js"); const MKK = require("../js/mathekurs.js"); const fs = require("node:fs"), path = require("node:path");
+  const raw = JSON.parse(fs.readFileSync(path.join(__dirname, "kurs-beispiel.json"), "utf8"));
+  assert.equal(KD.build(raw).buch, false);
+  assert.equal(KD.build(Object.assign({}, raw, { buch: true })).buch, true);
+  assert.equal(KD.build(Object.assign({}, raw, { buch: "ja" })).buch, false);
+});

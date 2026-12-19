@@ -19,14 +19,17 @@ function kmTabs(k) {
   return t;
 }
 const kmTab = k => { const tabs = kmTabs(k); return tabs.some(t => t[0] === ROUTE.query.tab) ? ROUTE.query.tab : "start"; };
+/** Kurs mit Buch → statt der Startseite erscheint „Was möchte ich üben?“ (mit ?tab=start gibt es die klassische Startseite) */
+const kmBuchCourse = k => ROUTE.query.tab ? null : (typeof buchOf === "function" ? buchOf(k) : null);
 const kmVocabStart = k => ({ mode: "vocab", exam_vocab: k.id, direction: vlDir(), from: "klausur" });
 
 V.klausur = () => {
   if (!engineReady()) return pageHead("Klausur") + setupCard();
   const k = klById(decodeURIComponent(ROUTE.sub || ""));
   if (!k) return pageHead("Klausur", { back: ["#/faecher", "Fächer"] }) + '<div class="card">' + emptyState("flag", "Klausur nicht gefunden", "Vielleicht wurde sie gelöscht.") + '</div>';
-  if (!kmActive(k)) return pageHead(esc(k.fach), { back: ["#/faecher", "Fächer"] }) + '<div class="card">' + emptyState("check", "Klausur abgehakt", "Deine Vokabeln und dein Übungsstand bleiben erhalten." + (k.punkte == null ? " Sobald du sie zurückbekommst: Note eintragen." : ""), (k.punkte == null ? '<a class="btn primary sm" href="#/noten?neu=1">Note eintragen</a> ' : '') + '<a class="btn sm" href="#/dashboard">Zur Übersicht</a>') + '</div>';
+  if (!kmActive(k)) return kmRueckblick(k);
   const tab = kmTab(k);
+  const bco = kmBuchCourse(k); if (bco) return netNotice() + kmHead(k) + '<div id="km_body">' + kmBuchMenu(k, bco) + '</div>';
   if (tab !== "start") { const lbl = (kmTabs(k).find(t => t[0] === tab) || [, ""])[1];
     return netNotice() + '<a class="backlink" href="#/klausur/' + esc(k.id) + '">' + ICO.back + esc(k.fach) + '</a><h1 class="t-large km-subh">' + esc(lbl) + '</h1><div id="km_body">' + ({ videos: k2 => videoList(k2), vokabeln: kmVokabeln, spiele: kmSpiele, grammatik: kmGrammatik, schreiben: kmSchreiben, themen: kmThemen, checkliste: kmCheckliste }[tab])(k) + '</div>'; }
   return netNotice() + kmHead(k) + '<div id="km_body">' + ({ start: kmStart, videos: k2 => videoList(k2), vokabeln: kmVokabeln, spiele: kmSpiele, grammatik: kmGrammatik, schreiben: kmSchreiben, themen: kmThemen, checkliste: kmCheckliste }[tab])(k) + '</div>';
@@ -43,9 +46,10 @@ function bindKlausur() {
   const q = id => document.getElementById(id);
   document.querySelectorAll("[data-kmgo]").forEach(b => b.onclick = () => kmAction(k, b.dataset.kmgo));
   ({ checkliste: () => bindKmCheckliste(k), schreiben: () => bindKmSchreiben(k), vokabeln: () => bindKmVokabeln(k), spiele: () => { document.querySelectorAll("[data-game]").forEach(b => b.onclick = () => startGame(b.dataset.game, "exam:" + k.id)); bindLessonCards(); } }[kmTab(k)] || (() => {}))();
+  if (kmBuchCourse(k)) { document.querySelectorAll("[data-mkstart]").forEach(b => b.onclick = () => mkStart(b.dataset.mkstart)); }
   const lk = q("km_link"); if (lk) lk.onclick = () => kmLinkModal(k);
   const ed = q("km_edit"); if (ed) ed.onclick = () => editKLModal(k);
-  if (kmTab(k) === "start") bindKmCheckliste(k);
+  if (kmTab(k) === "start" && !kmBuchCourse(k)) bindKmCheckliste(k);
   const wr = q("km_written"); if (wr) wr.onclick = async () => { if (!confirm(k.fach + "-Klausur abhaken? Sie verschwindet aus deinen Klausuren – bis du die Note einträgst, erinnert dich die Startseite daran.")) return; await markKlDone(k); toast("✓ " + k.fach + "-Klausur geschrieben – gut gemacht!"); location.hash = "#/klausur/" + k.id; route(); };
   bindGrammarGames("exam:" + k.id); bindVideos();
   document.querySelectorAll("[data-game]").forEach(b => b.onclick = () => startGame(b.dataset.game, "exam:" + k.id));

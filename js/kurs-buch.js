@@ -1,0 +1,91 @@
+/* =====================================================================
+   LERN-COCKPIT · LERNBUCH – Rechenteil (ohne Anzeige, getestet in tests/engine.test.js)
+   Aus den Kapiteln eines Datenbank-Kurses (docs/KURS-FORMAT.md) wird ein Buch:
+   - kindOf(sec)      ordnet jeden Abschnitt ein: Erklärung · Beispiel · Aufgabe
+   - splitChapter(ch) trennt ein Kapitel in Erklärteil und Aufgabenteil (Reihenfolge bleibt)
+   - taskInfo(sec)    liest aus der Überschrift Quelle, Stufe und Nummer („Trainingsblatt … Level 1 · Nr. 2“)
+   - paginate(h, H)   teilt Blöcke mit gemessener Höhe auf Seiten der Höhe H auf
+   - layout(parts, H, opts) legt alle Teile des Buchs hintereinander (Kapitelanfang auf linker Seite)
+   Alles ist optional im Kurs: Ein Abschnitt kann mit "art": "erklaerung" | "beispiel" | "aufgabe"
+   selbst festlegen, was er ist; sonst entscheidet die Überschrift.
+   ===================================================================== */
+(function (root, factory) {
+  const K = factory();
+  if (typeof module === "object" && module.exports) module.exports = K; else root.BK = K;
+})(typeof self !== "undefined" ? self : this, function () {
+  const AUFGABE = /^(Trainingsblatt|Lerntheke|Dein Gruppenblatt|Gruppenblatt|Aufgabe)\b/i;
+  const ZUGEHOERIG = /^(Kontrolle zu|Kontrolle zur|Bild zu|Aus Trainingsblatt)/i;
+  const ARTEN = ["erklaerung", "beispiel", "aufgabe"];
+
+  /** Was ist dieser Abschnitt? */
+  function kindOf(s) {
+    if (s && ARTEN.includes(s.art)) return s.art;
+    const h = String((s && s.h) || "");
+    if (AUFGABE.test(h) || ZUGEHOERIG.test(h)) return "aufgabe";
+    if (s && s.ex) return "beispiel";
+    return "erklaerung";
+  }
+  /** Reine Bild-Abschnitte, die zu einer Aufgabe gehören („Kontrolle zu …“, „Bild zu …“) */
+  const isFigureOnly = s => !s.ex && !s.t && !s.f && !s.tbl && !!(s.plot || s.svg || s.flow || s.bars || s.gfx) && ZUGEHOERIG.test(String(s.h || ""));
+
+  /** Kapitel → { erkl: Abschnitte (Erklärung + Beispiele), aufg: Aufgaben } – je mit Index im Kapitel */
+  function splitChapter(ch) {
+    const erkl = [], aufg = [];
+    (ch.sec || []).forEach((s, i) => { const k = kindOf(s); (k === "aufgabe" ? aufg : erkl).push({ s, i, kind: k }); });
+    return { erkl, aufg };
+  }
+
+  /** „Trainingsblatt Transformationen Level 1 · Nr. 2“ → { src, stufe, nr, extra } */
+  function taskInfo(s) {
+    const h = String(s.h || ""); const parts = h.split(/\s+·\s+/);
+    let nr = "", extra = "", rest = parts.slice();
+    const last = parts[parts.length - 1] || "";
+    const m = last.match(/^(.*?)\bNr\.?\s*([0-9]+(?:\s*[a-z](?![a-zäöü]))?)\s*(.*)$/i);
+    if (m) { nr = m[2].replace(/\s+/g, " ").trim(); extra = (m[3] || "").replace(/^[–-]\s*/, "").trim(); rest[rest.length - 1] = m[1].trim(); }
+    rest = rest.filter(Boolean);
+    if (extra === ")") extra = "";
+    let src = rest[0] || h, stufe = rest.slice(1).join(" · ");
+    const lv = src.match(/^(.*?)\s+(Level\s*\d)\s*$/i); if (lv) { src = lv[1]; stufe = stufe ? lv[2] + " · " + stufe : lv[2]; }
+    if (!nr) { const d = src.split(/\s+[–-]\s+/); if (d.length > 1) { src = d[0]; extra = d.slice(1).join(" – "); } }
+    return { src, stufe, nr, extra };
+  }
+
+  /** Beispiel-Überschrift: „Muster 1 – Nullstellen …“ → { label: "Muster 1", title: "Nullstellen …" } */
+  function exampleHead(h) {
+    const m = String(h || "").match(/^(Muster(?:\s*\d+)?|Aus dem Unterricht|Aus Trainingsblatt)\s*[–-]\s*(.+)$/i);
+    return m ? { label: m[1], title: m[2] } : { label: "", title: String(h || "") };
+  }
+
+  /** heights[i] = Höhe von Block i → Seiten als Listen von Blockindizes. Zu hohe Blöcke stehen allein (die Seite scrollt). */
+  function paginate(heights, H) {
+    const pages = []; let cur = [], used = 0;
+    heights.forEach((h, i) => { if (cur.length && used + h > H) { pages.push(cur); cur = []; used = 0; } cur.push(i); used += h; });
+    if (cur.length) pages.push(cur);
+    return pages;
+  }
+
+  /**
+   * parts: [{ id, opener?: true, heights: [..] }] in Buchreihenfolge. Die ersten pageOffset Seiten sind vorbelegt
+   * (Titelseite + Inhaltsverzeichnis). opts.parity: Kapitelanfänge (opener) stehen auf linken (ungeraden) Seiten –
+   * dafür kommt bei Bedarf eine Leerseite („Platz für Notizen“) davor.
+   * Ergebnis: { pages: [{ part, blocks, blank? }], start: { partId: Seitennummer (1-basiert) } }
+   */
+  function layout(parts, H, opts) {
+    opts = opts || {}; const off = opts.pageOffset || 0;
+    const pages = []; for (let i = 0; i < off; i++) pages.push({ part: null, blocks: [], fixed: true });
+    const start = {};
+    parts.forEach((p, pi) => {
+      if (opts.parity && p.opener && pages.length % 2 === 1) pages.push({ part: null, blocks: [], blank: true });
+      start[p.id] = pages.length + 1;
+      const pg = paginate(p.heights, H);
+      (pg.length ? pg : [[]]).forEach(b => pages.push({ part: pi, blocks: b }));
+    });
+    return { pages, start };
+  }
+
+  /** Seitennummer (1-basiert) → welche Seitenpaare gezeigt werden (Doppelseite = Seite 2k+1 und 2k+2; Einzelseite = jede) */
+  function spreadOf(page, n, cols) { return cols === 2 ? Math.floor((Math.max(1, Math.min(page, n)) - 1) / 2) : Math.max(1, Math.min(page, n)) - 1; }
+  const spreadCount = (n, cols) => cols === 2 ? Math.ceil(n / 2) : n;
+
+  return { kindOf, isFigureOnly, splitChapter, taskInfo, exampleHead, paginate, layout, spreadOf, spreadCount, ARTEN };
+});

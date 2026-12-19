@@ -46,11 +46,12 @@ Neuen Kurs in `LERNKURSE()` (views-kurs.js) eintragen (Felder: id, fach, qf, exa
 termKey(), examKeys, blitzKeys, testsKey, crSheet …). Klausur-Kacheln, Empfehlung, Fehlerheft, Probe-Klausur
 (`#/mathe/test?f=<qf>`) und Crashkurs funktionieren dann automatisch. Videos zusätzlich in `VIDEO_SETS` (videos.js).
 
-## Wiederholung, Noten, Logos
+## Wiederholung, Noten, Lernbuch
 
 - Reiter **Wiederholung** (`js/views-wiederholung.js`, Route `#/wiederholung`): Klausur-Archiv über Material, Fehleranalyse (Format in `docs/REGELN.md`), Lern-Modus. Daten in Einstellung `wiederholung`.
 - Noten: Punkte 0–15; einmalige Einträge über Content-Packs (`klausurnoten-1124`).
-- Logo oben links: `js/logos.js` (50 Motive, täglich wechselnd).
+- Kein Logo mehr oben links (seit Version 46). Fach → eine einheitliche Liste (`V.fach`): Klausur zuerst, dann Vokabeln, Fehlerheft, Hausaufgaben, Note, Infos, frühere Klausuren (`js/views-rueckblick.js`: Note, Lernplan von damals, Zusammenfassung).
+- Lernbuch: Kurse mit `"buch": true` zeigen auf der Klausur-Seite „Was möchte ich üben?“ und öffnen ein Buch mit Doppelseiten (`js/kurs-buch.js` rechnet, `js/views-buch.js` zeigt, `css/buch.css` gestaltet; Route `#/buch/<kursId>?p=<Anker>`). Lernstand und IDs sind dieselben wie im Lernkurs.
 
 ## Technik
 
