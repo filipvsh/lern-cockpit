@@ -26,9 +26,11 @@ const bkMerke = f => '<div class="bk-merke"><span class="bk-ml">Merke</span><div
 const bkPg = id => '<span data-bkpg="' + id + '">00</span>';
 
 /** Beispiel (mode "bsp": Schritte nacheinander aufdecken) bzw. Aufgabe (mode "task": Hinweise, dann Lösung) */
-function bkExHtml(s, mode) {
+const bkFigCap = f => '<figure class="bk-figure bk-fig-in"><div class="bk-fig">' + (f.s.gfx || "") + '</div><figcaption class="bk-cap">' + esc(f.s.h) + '</figcaption></figure>';
+const bkOps = q => { const o = BK.operatorsIn(q); return o.length ? '<div class="bk-op"><span>Das verlangt der Operator</span>' + o.map(x => '<div><b>' + esc(x.name) + '</b> → ' + esc(x.write) + '</div>').join("") + '</div>' : ""; };
+function bkExHtml(s, mode, solFigs) {
   const e = s.ex, steps = e.steps || [];
-  const sol = '<div class="bk-sol" hidden><b>' + (mode === "bsp" ? "Ergebnis" : "Lösung") + '</b>' + bkQ(e.a) + '</div>';
+  const sol = '<div class="bk-sol" hidden><b>' + (mode === "bsp" ? "Ergebnis" : "Lösung") + '</b>' + bkQ(e.a) + (solFigs || []).map(bkFigCap).join("") + '</div>';
   if (mode === "bsp") return '<p class="bk-note">Erst selbst auf Papier lösen – dann Schritt für Schritt aufdecken.</p><div class="bk-q">' + bkQ(e.q) + '</div><div class="bk-ex" data-bkex="bsp"><ol class="bk-steps">' + steps.map(x => '<li hidden data-bkh>' + kuMd(x) + '</li>').join("") + '</ol>' + sol +
     '<div class="bk-exb"><button type="button" class="btn sm primary" data-bkstep>Nächster Schritt</button><button type="button" class="btn sm" data-bkall>Ganze Lösung</button></div></div>';
   const hints = (s.tip ? ["💡 " + s.tip] : []).concat(steps);
@@ -65,15 +67,16 @@ function bkSecBlocks(s, kind, n) {
   if (tip) items[0] = bkAside(items[0], tip);
   return items;
 }
-function bkTaskBlock(s, n) {
-  const ti = BK.taskInfo(s);
+function bkTaskBlock(s, n, figs) {
+  const ti = BK.taskInfo(s); figs = figs || [];
   let h = '<div class="bk-task"><span class="bk-tnum">' + n + '</span><div class="bk-tmain"><div class="bk-tsrc"><b>' + esc(ti.src) + '</b>' + (ti.stufe ? ' · ' + esc(ti.stufe) : '') + (ti.nr ? ' · Nr. ' + esc(ti.nr) : '') + '</div>' + (ti.extra ? '<div class="bk-ttl">' + esc(ti.extra) + '</div>' : '');
   if (s.t) h += '<p>' + kuMd(s.t) + '</p>';
-  if (s.ex) h += '<div class="bk-q">' + bkQ(s.ex.q) + '</div>';
+  if (s.ex) h += '<div class="bk-q">' + bkQ(s.ex.q) + '</div>' + bkOps(s.ex.q);
   if (s.f) h += bkMerke(s.f);
   if (s.tbl) h += bkTbl(s.tbl);
   if (s.gfx) h += '<div class="bk-fig">' + s.gfx + '</div>';
-  if (s.ex) h += bkExHtml(s, "task");
+  figs.filter(f => f.role !== "loesung").forEach(f => { h += bkFigCap(f); });
+  if (s.ex) h += bkExHtml(s, "task", figs.filter(f => f.role === "loesung"));
   return h + '</div></div>';
 }
 const bkFigBlock = s => '<figure class="bk-figure"><div class="bk-fig">' + (s.gfx || "") + '</div><figcaption class="bk-cap">' + esc(s.h) + '</figcaption></figure>';
@@ -95,10 +98,11 @@ function bkErklBlocks(c, ch, ci, sp) {
   return out;
 }
 function bkAufgBlocks(c, ch, ci, sp) {
-  const nT = sp.aufg.filter(x => !BK.isFigureOnly(x.s)).length; let n = 0;
+  const gr = BK.groupTasks(sp.aufg), nT = gr.tasks.length; let n = 0;
   const out = ['<div class="bk-ahead"><small>Kapitel ' + (ci + 1) + ' · Aufgaben</small><h2>' + esc(ch.ico) + ' ' + esc(ch.title) + '</h2><p>' + plural(nT, "Aufgabe", "Aufgaben") + '. Erst auf Papier rechnen – dann Hinweis und Lösung aufdecken.</p></div>' +
     '<div class="bk-way"><button type="button" data-bkgo="k:' + ch.id + '">📖 Erklärung ' + bkPg("k:" + ch.id) + '</button><button type="button" data-mkstart="' + c.unit(ch.id) + '">📱 Am Gerät üben</button></div>'];
-  sp.aufg.forEach(({ s }) => out.push(BK.isFigureOnly(s) ? bkFigBlock(s) : bkTaskBlock(s, ++n)));
+  gr.tasks.forEach(t => out.push(bkTaskBlock(t.s, ++n, t.figs)));
+  gr.orphans.forEach(f => out.push(bkFigBlock(f.s)));
   return out;
 }
 function bkTermBlocks(c) {

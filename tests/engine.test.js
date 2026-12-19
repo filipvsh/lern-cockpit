@@ -850,3 +850,35 @@ test("Inhalts-Pakete: Zeilen mit verschiedenen Spalten werden getrennt eingefüg
   const src = require("fs").readFileSync(__dirname + "/../js/content-packs.js", "utf8");
   assert.ok(src.includes("Engine.groupByShape(missing)"), "ensureExercises gruppiert");
 });
+
+test("Buch: Bilder hängen an ihrer Aufgabe, Operatoren werden erkannt", () => {
+  const BK = require("../js/kurs-buch.js");
+  const T = (h) => ({ s: { h, ex: { q: "q", steps: ["s"], a: "a" } }, i: 0 });
+  const F = (h, extra) => ({ s: Object.assign({ h, plot: { fns: ["x"], x: [0, 1] } }, extra || {}), i: 0 });
+  // Kontrolle → Lösung, Bild zu … → Aufgabe, Bild vor der ersten Aufgabe → an der ersten
+  const g = BK.groupTasks([F("Aus Trainingsblatt: Graph lesen"), T("Trainingsblatt A · Nr. 1"), F("Kontrolle zu Nr. 1 (a)"), T("Trainingsblatt A · Nr. 2"), F("Bild zu Level 2 · Nr. 2"), F("Bild zu Level 2 · Nr. 2 (d)", { bild: "loesung" })]);
+  assert.equal(g.tasks.length, 2); assert.equal(g.orphans.length, 0);
+  assert.deepEqual(g.tasks[0].figs.map(f => f.role), ["aufgabe", "loesung"]);
+  assert.deepEqual(g.tasks[1].figs.map(f => f.role), ["aufgabe", "loesung"]);
+  assert.equal(BK.groupTasks([F("Kontrolle zu X")]).orphans.length, 1);
+  // Operatoren (in Reihenfolge des Auftretens, höchstens drei)
+  const ops = BK.operatorsIn("Berechnen Sie ... Bestimme die Nullstellen und begründe dein Ergebnis. Gib den Term an. Skizziere.").map(o => o.name);
+  assert.deepEqual(ops, ["berechnen", "bestimmen, ermitteln", "begründen, nachweisen, zeigen"]);
+  assert.deepEqual(BK.operatorsIn("Beschreiben Sie, wie der Graph aus f hervorgeht. Geben Sie eine Gleichung an.").map(o => o.name), ["beschreiben", "angeben, nennen"]);
+  assert.deepEqual(BK.operatorsIn("Der Graph zeigt die Funktion f.").length, 0);
+  assert.equal(BK.operatorsIn("Berechne f(2).")[0].write, "Ansatz, alle Rechenschritte, Ergebnis");
+});
+
+test("Funktionsgraph: Kurven werden am Rand abgeschnitten, nicht flachgedrückt", () => {
+  const KD = require("../js/kurs-db.js");
+  const svg = KD.plot({ fns: ["x^2"], x: [-3, 3], y: [0, 4] });
+  assert.ok(svg.includes("<svg"), "svg entsteht");
+  // alle Kurvenpunkte liegen im Zeichenfeld, es gibt keine waagerechte Linie am oberen Rand
+  const pts = [...svg.matchAll(/<polyline class="ln c1" points="([^"]+)"/g)].flatMap(m => m[1].split(" ").map(p => p.split(",").map(Number)));
+  assert.ok(pts.length > 10);
+  const ys = pts.map(p => p[1]); const top = Math.min.apply(null, ys);
+  assert.equal(ys.filter(y => Math.abs(y - top) < 0.05).length <= 2, true, "höchstens die zwei Schnittpunkte am oberen Rand");
+  // Pole (1/x) werden nicht durch eine senkrechte Linie verbunden → zwei getrennte Linienzüge
+  const hy = KD.plot({ fns: ["1/x"], x: [-2, 2], y: [-4, 4] });
+  assert.ok((hy.match(/<polyline class="ln c1"/g) || []).length >= 2);
+});
