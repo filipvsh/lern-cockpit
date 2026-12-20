@@ -203,7 +203,7 @@ function crCard(c, ch, p) {
 /* ---------- Lernplan-Aufgabe (mit Sprung zum passenden Teil) ---------- */
 function kuTask(c, t) {
   const a = (href, l) => ' <a class="ku-tgo" href="' + href + '">' + l + '</a>', b = (u, l) => ' <button class="ku-tgo" data-mkstart="' + u + '">' + l + '</button>';
-  const go = t.ch ? a("#/kurs/" + c.id + "?k=" + t.ch, "📖 öffnen") : t.unit ? b(c.unit(t.unit), "▶ üben") : t.lernen ? a("#/kurs/" + c.id + "?k=begriffe&m=lernen" + (t.lernen === true ? "" : "&ch=" + t.lernen), "🧠 lernen") : t.begriffe ? b("ku:" + c.id + ":begriffe", "🔤 los") : t.all ? b(c.all, "▶ üben") : t.exam ? a(c.exam, "📝 starten") : t.crash ? a("#/kurs/" + c.id + "?k=crash", "🚀 starten") : t.sheet ? a("#/kurs/" + c.id + "?k=merkblatt", "📋 öffnen") : t.fehler ? a("#/fehler?fach=" + encodeURIComponent(c.fach), "📕 öffnen") : "";
+  const go = t.training ? a("#/training/" + c.id + (t.training === true ? "" : "?b=" + t.training), "✏️ öffnen") : t.ch ? a("#/kurs/" + c.id + "?k=" + t.ch, "📖 öffnen") : t.unit ? b(c.unit(t.unit), "▶ üben") : t.lernen ? a("#/kurs/" + c.id + "?k=begriffe&m=lernen" + (t.lernen === true ? "" : "&ch=" + t.lernen), "🧠 lernen") : t.begriffe ? b("ku:" + c.id + ":begriffe", "🔤 los") : t.all ? b(c.all, "▶ üben") : t.exam ? a(c.exam, "📝 starten") : t.crash ? a("#/kurs/" + c.id + "?k=crash", "🚀 starten") : t.sheet ? a("#/kurs/" + c.id + "?k=merkblatt", "📋 öffnen") : t.fehler ? a("#/fehler?fach=" + encodeURIComponent(c.fach), "📕 öffnen") : "";
   return '<li>' + mkMd(t.t) + go + '</li>';
 }
 /* ---------- Fachbegriffe ---------- */

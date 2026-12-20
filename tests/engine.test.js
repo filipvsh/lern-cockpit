@@ -908,3 +908,40 @@ test("Lernbuch: Aufgaben haben stabile Haken-Schlüssel und Checklisten-Punkte; 
   // Haken eines anderen Kurses zählen nicht
   assert.equal(BK.pointDone(c, "6", { [BK.doneKey("anderer", keys[0])]: "x" }), false);
 });
+
+/* ---------- Klausurtraining (js/kurs-training.js) ---------- */
+test("Training: Zahlen, Listen, Punkte und Terme werden so gelesen, wie man sie tippt", () => {
+  const TR = require("../js/kurs-training.js"); const nah = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + " ≠ " + b);
+  [["−1,5", -1.5], ["-1.5", -1.5], ["1/2", 0.5], ["-3/2", -1.5], ["1 1/2", 1.5], ["2π", 2 * Math.PI], ["7π/4", 7 * Math.PI / 4], ["pi", Math.PI], ["x1 = 4", 4], ["f(0) = 2", 2], ["≈ 1,31", 1.31], ["2 m", 2], ["13,65 °C", 13.65], ["20,25 mm/Tag", 20.25], ["7:30", 7.5], ["7:30 Uhr", 7.5], ["15 Uhr", 15], ["½", 0.5]].forEach(([t, v]) => nah(TR.num(t), v));
+  ["", "abc", "x", "1;2"].forEach(t => assert.ok(isNaN(TR.num(t)), t));
+  const eine = (t, v) => assert.ok(TR.lists(t).some(l => l.length === v.length && l.every((x, i) => Math.abs(x - v[i]) < 1e-9)), t + " → " + JSON.stringify(TR.lists(t)));
+  eine("0; 4; −4", [0, 4, -4]); eine("0, 4, -4", [0, 4, -4]); eine("0,4,-4", [0, 4, -4]); eine("0,5 und -1,5", [0.5, -1.5]); eine("x1=0, x2=4 und x3=-4", [0, 4, -4]); eine("x₁ = 0,5; x₂ = −1,5", [0.5, -1.5]); eine("L = {0; 2}", [0, 2]); eine("±2", [2, -2]); eine("1,5±2,5", [4, -1]); eine("0 2 -2", [0, 2, -2]); eine("7:30 bis 11:00 und 18:30 bis 22:00", [7.5, 11, 18.5, 22]);
+  assert.deepEqual(TR.points("N₁(0 | 0) und N₂(2|0)"), [[0, 0], [2, 0]]); assert.deepEqual(TR.points("(6,83|2,76)"), [[6.83, 2.76]]); assert.deepEqual(TR.points("(6.83, 2.76)"), [[6.83, 2.76]]); assert.deepEqual(TR.points("(1;3)"), [[1, 3]]); assert.equal(TR.points("0; 2"), null);
+  ["2(x-3)^4-1,5", "g(x) = 2 · (x − 3)⁴ − 1,5", "-1.5+2*(x-3)^4", "2(x−3)⁴−3/2"].forEach(t => assert.ok(TR.sameTerm(TR.term(t), "2*(x-3)^4-1.5"), t));
+  ["sin(x − 1)", "y = sin(x-1)", "1·sin(x-1)"].forEach(t => assert.ok(TR.sameTerm(TR.term(t), "sin(x-1)"), t)); assert.ok(TR.sameTerm(TR.term("2sin(2(x−π/2))+1"), "-2*sin(2*x)+1")); assert.ok(TR.sameTerm(TR.term("½x³ − 1"), "0.5*x^3-1"));
+  ["sin x", "2(x-3", "", "hallo"].forEach(t => assert.equal(TR.term(t), null, t));
+});
+test("Training: Rückmeldungen passen zum Fehler", () => {
+  const TR = require("../js/kurs-training.js"); const z = { typ: "zahlen", l: "Nullstellen", a: [0, 4, -4], fehler: [[[0, 4, 8], "Letzter Faktor!"]] };
+  assert.equal(TR.check(z, "-4;0;4").ok, true); assert.equal(TR.check(z, "0;4;8").msg, "Letzter Faktor!"); assert.match(TR.check(z, "0;4").msg, /fehlt aber noch eine Lösung/); assert.match(TR.check(z, "4;-4").msg, /Auch die 0/);
+  assert.match(TR.check({ typ: "zahlen", a: [0.5, -1.5] }, "0,5; 1,5").msg, /Vorzeichen/); assert.equal(TR.check(z, "(0|0);(4|0);(-4|0)").ok, true, "Nullstellen als Punkte zählen, mit Hinweis"); assert.equal(TR.check(z, "").leer, true); assert.equal(TR.check(z, "?").unlesbar, true);
+  const p = { typ: "punkte", l: "S", a: [[1, 3], [2, 0]] }; assert.equal(TR.check(p, "(2|0) und (1|3)").ok, true); assert.match(TR.check(p, "1; 2").msg, /Gefragt sind aber Punkte/); assert.match(TR.check(p, "(1|3)").msg, /fehlt/); assert.match(TR.check(p, "(3|1) (0|2)").msg, /vertauscht/); assert.match(TR.check(p, "(1|0) (2|5)").msg, /y-Wert/);
+  assert.match(TR.check({ typ: "zahl", a: 6 }, "-6").msg, /Vorzeichen/); assert.equal(TR.check({ typ: "zahl", a: 1.306, tol: 0.011 }, "1,31").ok, true); assert.equal(TR.check({ typ: "zahl", a: 6.8333, tol: 0.06, zeit: true }, "6:50").ok, true); assert.match(TR.check({ typ: "zahl", a: 6.8333, tol: 0.06, zeit: true }, "6,83").msg, /Uhrzeit/);
+  const w = { typ: "wahl", o: ["a", "b", "c"], a: 1, nein: { 0: "nicht a" }, tipp: "Tipp" }; assert.equal(TR.check(w, 1).ok, true); assert.equal(TR.check(w, 0).msg, "nicht a"); assert.equal(TR.check(w, "2").msg, "Tipp"); assert.equal(TR.check(w, null).leer, true);
+  assert.match(TR.check({ typ: "term", a: "sin(x)+2" }, "sin x + 2").msg, /Klammer/);
+});
+test("Training: Formeltext wird sicher zu HTML, Daten werden geprüft und durchgereicht", () => {
+  const TR = require("../js/kurs-training.js"), KD = require("../js/kurs-db.js"); const raw = JSON.parse(require("fs").readFileSync(__dirname + "/kurs-beispiel.json", "utf8"));
+  assert.equal(TR.fmt("x^{2} < 3 & **fett**"), "x<sup>2</sup> &lt; 3 &amp; <b>fett</b>"); assert.match(TR.fmt("\\f{1}{2}"), /class="mf"><span>1<\/span><span>2<\/span>/); assert.match(TR.fmt("\\w{(\\f{p}{2})^{2} − q}"), /class="mw".*class="mp">\(.*<sup>2<\/sup>/); assert.ok(!/<img/.test(TR.fmt("<img src=x onerror=1>")));
+  assert.equal(KD.build(raw).training, undefined); assert.equal(TR.has(KD.build(raw)), false);
+  const a = (id, extra) => Object.assign({ id, titel: "T", quelle: "Q", min: 5, teile: [{ n: "a", q: "f(x) = 0?", felder: [{ typ: "zahl", l: "x", a: 2, fehler: [[3, "nö"]] }], weg: [["x = 2"]] }] }, extra);
+  const t = { titel: "Klausurtraining", bloecke: [{ id: "b1", titel: "Eins", tag: "2026-12-20", aufgaben: [a("x1"), a("x2")] }, { id: "b2", titel: "Zwei", aufgaben: [a("x3")] }] };
+  const c = KD.build(Object.assign({}, raw, { training: t })); assert.deepEqual(TR.validate(c.training, c), []); assert.deepEqual(TR.all(c).map(x => [x.nr, x.a.id, x.b.id]), [[1, "x1", "b1"], [2, "x2", "b1"], [3, "x3", "b2"]]);
+  const st = m => y => m[y.id] || ""; assert.equal(TR.next(c, st({})).a.id, "x1"); assert.equal(TR.next(c, st({ x1: "ok" }), "x1").a.id, "x2"); assert.equal(TR.next(c, st({ x1: "nochmal", x2: "ok" }), "x2").a.id, "x3", "erst Offenes"); assert.equal(TR.next(c, st({ x1: "nochmal", x2: "ok", x3: "ok" }), "x3").a.id, "x1", "dann Nochmal"); assert.equal(TR.next(c, st({ x1: "ok", x2: "ok", x3: "ok" })), null);
+  const bad = f => { const k = JSON.parse(JSON.stringify(t)); f(k); return TR.validate(k, c).join(" "); };
+  assert.match(bad(k => k.bloecke[1].aufgaben[0].id = "x1"), /doppelt/); assert.match(bad(k => k.bloecke[0].aufgaben[0].kap = "gibtsnicht"), /gibt es nicht/); assert.match(bad(k => k.bloecke[0].aufgaben[0].teile[0].felder[0].fehler = [[2, "nö"]]), /falsche Rückmeldung/); assert.match(bad(k => k.bloecke[0].aufgaben[0].teile[0].q = "\\f{1}{2"), /Klammern/); assert.match(bad(k => k.bloecke[0].aufgaben[0].buch = ["x|y"]), /im Buch nicht gefunden/);
+});
+test("Graph: eigene Teilstriche, halbe Kästchen und Flächen", () => {
+  const KD = require("../js/kurs-db.js"); const p = { fns: ["-x^2/6+4.5"], x: [0, 6], y: [0, 5] };
+  const n = s => (s.match(/class="gr s"/g) || []).length; assert.equal(n(KD.plot(p)), 0); assert.ok(n(KD.plot(Object.assign({ sub: 2, xs: 1, ys: 1 }, p))) >= 10); assert.match(KD.plot(Object.assign({ flaechen: [{ x: [0, 2], y: [0, 3.83] }] }, p)), /<rect class="fl"/);
+});

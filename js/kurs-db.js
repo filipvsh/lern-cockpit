@@ -75,7 +75,7 @@
       g += '<text x="' + (lw - 8) + '" y="' + (y + 15) + '" text-anchor="end" class="e-s">' + esc(String(r[0]).slice(0, 22)) + '</text><rect x="' + lw + '" y="' + y + '" width="' + rnd6(w).toFixed(1) + '" height="20" rx="4" class="e-b' + (i % 3 + 1) + '"/><text x="' + (lw + w + 6).toFixed(1) + '" y="' + (y + 15) + '" class="e-t">' + esc(r[2] != null ? r[2] : MK.fmt(+r[1])) + '</text>'; y += 28; });
     return '<svg class="eks" viewBox="0 0 ' + W + ' ' + (y + 4) + '" role="img" aria-label="' + esc(title || "Balkendiagramm") + '">' + g + '</svg>';
   }
-  /** Funktionsgraph (Mathe): { fns:["x^2", {f:"2x+1", label:"g"}], x:[-3,3], y:[-1,9], xl, yl, title, xpi, marks:[{x,y,label}] }
+  /** Funktionsgraph (Mathe): { fns:["x^2", {f:"2x+1", label:"g"}], x:[-3,3], y:[-1,9], xl, yl, title, xpi, marks:[{x,y,label}], xs, ys, sub, flaechen:[{x:[a,b], y:[c,d]}], w }
       Kurven werden am Rand sauber abgeschnitten (nicht flachgedrückt), Achsen laufen durch den Ursprung,
       Beschriftungen weichen Kurven und einander aus. xpi:true → Strichmarken bei Vielfachen von π/2. */
   function plot(p) {
@@ -101,8 +101,12 @@
     const axX = x0 <= 0 && x1 >= 0 ? sx(0) : sx(x0), axY = y0 <= 0 && y1 >= 0 ? sy(0) : (y0 > 0 ? sy(y0) : sy(y1));
     let g = '<rect class="bg" x="' + L + '" y="' + Tp + '" width="' + pw + '" height="' + ph + '"/>';
     // Teilstriche
-    const xs = p.xpi ? PI / 2 : nice(x1 - x0, 7), ys = nice(y1 - y0, 6);
+    const xs = p.xpi ? PI / 2 : (+p.xs || nice(x1 - x0, 7)), ys = +p.ys || nice(y1 - y0, 6);
     const xt = [], yt = []; for (let k = Math.ceil(x0 / xs - 1e-9); k * xs <= x1 + 1e-9; k++) xt.push(k); for (let k = Math.ceil(y0 / ys - 1e-9); k * ys <= y1 + 1e-9; k++) yt.push(k);
+    // Hilfslinien zwischen den Teilstrichen (sub: 2 = halbe Kästchen) und Flächen unter den Linien
+    (p.flaechen || []).forEach(f => { const xa = sx(Math.max(x0, f.x[0])), xb = sx(Math.min(x1, f.x[1])), ya = sy(Math.min(y1, f.y[1])), yb = sy(Math.max(y0, f.y[0])); g += '<rect class="fl" x="' + n(xa) + '" y="' + n(ya) + '" width="' + n(xb - xa) + '" height="' + n(yb - ya) + '"/>'; });
+    if (p.sub > 1) { for (let k = Math.ceil(x0 / xs * p.sub - 1e-9); k * xs / p.sub <= x1 + 1e-9; k++) if (k % p.sub) g += '<line class="gr s" x1="' + n(sx(k * xs / p.sub)) + '" y1="' + n(sy(y0)) + '" x2="' + n(sx(k * xs / p.sub)) + '" y2="' + n(sy(y1)) + '"/>';
+      for (let k = Math.ceil(y0 / ys * p.sub - 1e-9); k * ys / p.sub <= y1 + 1e-9; k++) if (k % p.sub) g += '<line class="gr s" x1="' + n(sx(x0)) + '" y1="' + n(sy(k * ys / p.sub)) + '" x2="' + n(sx(x1)) + '" y2="' + n(sy(k * ys / p.sub)) + '"/>'; }
     xt.forEach(k => { const x = k * xs; g += '<line class="gr" x1="' + n(sx(x)) + '" y1="' + n(sy(y0)) + '" x2="' + n(sx(x)) + '" y2="' + n(sy(y1)) + '"/>'; });
     yt.forEach(k => { const y = k * ys; g += '<line class="gr" x1="' + n(sx(x0)) + '" y1="' + n(sy(y)) + '" x2="' + n(sx(x1)) + '" y2="' + n(sy(y)) + '"/>'; });
     // Achsen mit Pfeilen
@@ -114,7 +118,7 @@
     yt.forEach(k => { if (k === 0 && both0) return; const y = k * ys; tg += '<line class="tc" x1="' + n(axX - 3.5) + '" y1="' + n(sy(y)) + '" x2="' + n(axX + 3.5) + '" y2="' + n(sy(y)) + '"/>'; });
     // Achsenbeschriftung
     const xl = String(p.xl || "x"), yl = String(p.yl || "y");
-    g += xl.length <= 2 ? '<text class="al" x="' + n(sx(x1) + 20) + '" y="' + n(axY + 5) + '">' + esc(xl) + '</text>' : '<text class="al" x="' + n(sx(x1)) + '" y="' + n(axY - 9) + '" text-anchor="end">' + esc(xl) + '</text>';
+    if (xl.length <= 2) g += '<text class="al" x="' + n(sx(x1) + 20) + '" y="' + n(axY + 5) + '">' + esc(xl) + '</text>';
     g += '<text class="al" x="' + n(axX + 9) + '" y="' + n(Tp - 12) + '"' + (axX + 9 + yl.length * 7.5 > W - 6 ? ' text-anchor="end"' : "") + '>' + esc(yl) + '</text>';
     // Kurven (sauber am Rand abgeschnitten, Pole werden nicht verbunden)
     const clip = ps => { const segs = []; let cur = null; const end = () => { if (cur && cur.length > 1) segs.push(cur); cur = null; }; const add = q => { (cur || (cur = [])).push(q); };
@@ -133,6 +137,8 @@
     const xlabW = k => (p.xpi ? piLab(k) : fmt(k * xs)).length * 7 + 4;
     let cB = 0, cA = 0; xt.forEach(k => { if (k === 0 && (both0 || skX0)) return; const X = sx(k * xs), w = xlabW(k); dots.forEach(q => { if (q[0] >= X - w / 2 && q[0] <= X + w / 2) { if (q[1] >= axY + 5 && q[1] <= axY + 22) cB++; else if (q[1] >= axY - 22 && q[1] <= axY - 5) cA++; } }); });
     const side = cB <= cA ? 1 : -1, xdy = side > 0 ? 18 : -9, bx0 = side > 0 ? axY + 5 : axY - 22;
+    // lange Beschriftung: über der Achse – stehen dort schon die Zahlen, dann unter dem Bild
+    if (xl.length > 2) tg += '<text class="al" x="' + n(sx(x1)) + '" y="' + n(side > 0 ? axY - 9 : Tp + ph + 18) + '" text-anchor="end">' + esc(xl) + '</text>';
     xt.forEach(k => { if (k === 0 && (both0 || skX0)) return; tg += '<text class="tk" x="' + n(sx(k * xs)) + '" y="' + n(axY + xdy) + '" text-anchor="middle">' + (p.xpi ? piLab(k) : fmt(k * xs)) + '</text>'; });
     yt.forEach(k => { if (k === 0 && (both0 || skY0)) return; const y = k * ys; tg += '<text class="tk" x="' + n(axX - 8) + '" y="' + n(sy(y) + 4.5) + '" text-anchor="end">' + fmt(y) + '</text>'; });
     if (both0) tg += '<text class="tk" x="' + n(axX + 9) + '" y="' + n(axY + xdy) + '">0</text>';
@@ -246,7 +252,7 @@
     const examKeys = chapters.map(ch => [px + "quiz_" + ch.id]).concat(chapters.map(ch => [px + "beg_" + ch.id]), chapters.filter(ch => ch.taskKeys.length).map(ch => ch.taskKeys), chapters.map(ch => [px + "def_" + ch.id])).slice(0, 16);
     const crSheet = {}; chapters.forEach(ch => { crSheet[ch.id] = raw.sheet.map((b, i) => b.ch === ch.id ? i : -1).filter(i => i >= 0); });
     const names = chapters.map(ch => ch.short).join(", ");
-    return { id, db: true, buch: raw.buch === true, noCrash: raw.crash === false, bauplan: isStr(raw.bauplan) && chapters.some(ch => ch.id === raw.bauplan) ? raw.bauplan : undefined, fach: raw.fach, title: raw.title, sub: raw.sub, datum: raw.datum || null, klausur_id: raw.klausur_id || null, chapters, sheet: raw.sheet, plan: raw.plan, items: raw.items && raw.items.length ? raw.items : undefined,
+    return { id, db: true, buch: raw.buch === true, training: raw.training && Array.isArray(raw.training.bloecke) && raw.training.bloecke.length ? raw.training : undefined, noCrash: raw.crash === false, bauplan: isStr(raw.bauplan) && chapters.some(ch => ch.id === raw.bauplan) ? raw.bauplan : undefined, fach: raw.fach, title: raw.title, sub: raw.sub, datum: raw.datum || null, klausur_id: raw.klausur_id || null, chapters, sheet: raw.sheet, plan: raw.plan, items: raw.items && raw.items.length ? raw.items : undefined,
       qf: id, examKeys, blitzKeys: chapters.flatMap(ch => [px + "quiz_" + ch.id, px + "def_" + ch.id].concat(ch.chipKeys)), testsKey: "kd_tests_" + id, blitzRec: "lc_kd_blitz_" + id,
       examDesc: Math.min(16, examKeys.reduce((a, g) => a + Math.min(2, g.length), 0)) + " Aufgaben quer durch alle Kapitel: " + names, blitzDesc: names + ".", crSheet, terms: true, termLabel: raw.termLabel || undefined, sheetFigs: figs.length ? figs : undefined,
       exam: "#/mathe/test?f=" + id, blitz: "#/mathe/blitz?f=" + id, unit: x => "ku:" + id + ":" + x, all: "ku:" + id + ":all", termKey: x => px + "beg_" + x, G };

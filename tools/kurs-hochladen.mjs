@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 const require = createRequire(import.meta.url);
-const KD = require("../js/kurs-db.js");
+const KD = require("../js/kurs-db.js"), TR = require("../js/kurs-training.js");
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const html = readFileSync(path.join(root, "index.html"), "utf8");
 const URL_ = (html.match(/const SB_URL="([^"]+)"/) || [])[1], KEY = (html.match(/const SB_KEY="([^"]+)"/) || [])[1];
@@ -16,6 +16,7 @@ if (!file || !URL_ || !KEY) { console.error("Aufruf: node tools/kurs-hochladen.m
 const raw = JSON.parse(readFileSync(file, "utf8"));
 const errs = KD.validate(raw); if (errs.length) { errs.forEach(e => console.error("FEHLER: " + e)); process.exit(1); }
 const course = KD.build(raw);
+if (raw.training) { const te = TR.validate(raw.training, course); if (te.length) { te.forEach(e => console.error("FEHLER: " + e)); process.exit(1); } }
 const H = { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" };
 const api = async (method, q, body, prefer) => { const r = await fetch(URL_ + "/rest/v1/" + q, { method, headers: Object.assign({}, H, prefer ? { Prefer: prefer } : {}), body: body ? JSON.stringify(body) : undefined });
   const t = await r.text(); if (!r.ok) throw new Error(method + " " + q.split("?")[0] + " → " + r.status + " " + t.slice(0, 200)); return t ? JSON.parse(t) : null; };
