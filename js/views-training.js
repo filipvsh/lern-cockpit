@@ -30,7 +30,7 @@ function trCard(c) {
   if (!TR.has(c)) return "";
   const s = trStat(c), nx = TR.next(c, a => trState(c, a)), pc = Math.round(s.ok / s.n * 100), neu = !s.ok && !s.nochmal;
   return '<div class="card tr-card"><div class="tr-card-t"><span class="tr-card-ic">✏️</span><div><h2>' + esc(c.training.titel) + '</h2><p>' + (nx ? (neu ? s.n + " ausgewählte Aufgaben zum Selberrechnen, jede auf ihrer eigenen Seite. Zusammen etwa " + trDauer(s.total) + "." : s.ok + " von " + s.n + " sitzen" + (s.nochmal ? ", " + s.nochmal + " zum Wiederholen" : "") + ". Noch etwa " + trDauer(s.min) + ".") : "Alle " + s.n + " Aufgaben sitzen. Stark!") + '</p></div></div>' +
-    progBar(pc, pc === 100 ? "g" : "") + '<div class="tr-card-a">' + (nx ? '<a class="btn primary lg" href="' + trHref(c, nx.a.id) + '">' + ICO.play + (neu ? "Mit Aufgabe 1 anfangen" : "Weiter mit Aufgabe " + nx.nr) + '</a>' : '') + '<a class="btn lg" href="' + trHref(c) + '">Alle Aufgaben ansehen</a></div></div>';
+    progBar(pc, pc === 100 ? "g" : "") + '<div class="tr-card-a">' + (nx ? '<a class="btn primary lg" href="' + trHref(c, nx.a.id) + '">' + ICO.play + (neu ? "Mit Aufgabe 1 anfangen" : "Weiter mit Aufgabe " + nx.nr) + '</a>' : '') + '<a class="btn lg" href="' + trHref(c) + '">Alle Aufgaben ansehen</a>' + (mrAll(c).length ? '<a class="btn lg" href="' + mrHref(c) + '">🔖 Gemerkt (' + mrAll(c).length + ')</a>' : '') + '</div></div>';
 }
 
 V.training = () => {
@@ -59,6 +59,7 @@ function trHome(c) {
   let h = '<a class="backlink" href="' + back + '">' + ICO.back + esc(c.fach) + '</a>' +
     '<div class="tr-hero"><div class="l"><div class="eyebrow">' + esc(c.fach) + (d != null && d >= 0 ? ' · Klausur ' + (d === 0 ? "heute" : d === 1 ? "morgen" : "in " + d + " Tagen") : '') + '</div><h1 class="t-large">' + esc(c.training.titel) + '</h1><p>' + (neu ? s.n + " " + esc(c.training.sub || "Aufgaben") + ", zusammen etwa " + trDauer(s.total) + "." : s.ok + " von " + s.n + (s.ok === 1 ? " sitzt. " : " sitzen. ") + (s.min ? "Noch etwa " + trDauer(s.min) + "." : "Alles geschafft.")) + '</p>' +
     (nx ? '<a class="btn primary lg" href="' + trHref(c, nx.a.id) + '">' + ICO.play + (neu ? "Mit Aufgabe 1 anfangen" : trState(c, nx.a) === "nochmal" ? "Aufgabe " + nx.nr + " wiederholen" : "Weiter mit Aufgabe " + nx.nr) + '</a>' : '<a class="btn primary lg" href="#/kurs/' + c.id + '?k=merkblatt">📋 Merkblatt ansehen</a>') + '</div>' + trRing(s.ok, s.n) + '</div>';
+  h += mrLink(c);
   if (neu) h += '<ol class="tr-how"><li><b>Rechne auf Papier</b><span>so, wie du es in der Klausur aufschreibst</span></li><li><b>Tipp dein Ergebnis ein</b><span>du siehst sofort, ob es stimmt</span></li><li><b>Vergleiche deinen Aufschrieb</b><span>Zeile für Zeile mit dem Muster</span></li></ol>';
   if (!nx) h += '<div class="card tr-fertig"><h2>Alle ' + s.n + ' Aufgaben sitzen</h2><p>Du hast zu jedem Punkt auf dem Zettel mindestens eine Aufgabe geschafft. Lies am Abend vor der Klausur noch das Merkblatt und pack deine Sachen ein.</p></div>';
   const wdh = all.filter(x => trState(c, x.a) === "nochmal");
@@ -104,12 +105,13 @@ function trFeld(f, pn, i) {
 /** Musteraufschrieb: links das Blatt, rechts der Rand mit Anmerkungen */
 const trHeft = p => '<div class="tr-heft"><div class="tr-hh"><span>So sieht es auf deinem Blatt aus</span></div>' + p.weg.map(z => '<div class="tr-hz"><div class="l">' + TR.fmt(z[0]) + (z[2] ? '<span class="op">| ' + TR.fmt(z[2]) + '</span>' : '') + '</div><div class="r">' + (z[1] ? TR.fmt(z[1]) : '') + '</div></div>').join("") + '</div>' +
   (p.plot ? trPlot(p.plot) : '') + (p.auch ? '<div class="tr-auch">' + TR.fmt(p.auch) + '</div>' : '');
-function trTeil(p) {
+function trTeil(p, c, a) {
   const fs = p.felder || [], nurWahl = fs.every(f => f.typ === "wahl"), kr = p.kriterien;
   const q = '<div class="tr-q"><span class="tr-n">' + (p.schritt ? esc(p.n) : esc(p.n) + ')') + '</span><div class="tr-qt">' + (p.pkt ? '<span class="tr-pkt">' + p.pkt + ' Punkte</span>' : '') + (p.q ? '<div>' + (p.schritt ? '<b>' + TR.fmt(p.q) + '</b>' : TR.fmt(p.q)) + '</div>' : '') + (p.fx ? '<div class="tr-fx">' + TR.fmt(p.fx) + '</div>' : '') + '</div></div>';
   const felder = fs.length ? '<form class="tr-f' + (fs.length > 1 ? " m" : "") + (fs.length === 4 ? " v" : "") + '" novalidate>' + fs.map((f, i) => trFeld(f, p.n, i)).join("") + (nurWahl ? '' : '<button type="submit" class="btn primary tr-pr">Prüfen</button>') + '</form>' : '';
+  const mk = MR.keyT(c.id, a.id, p.n);
   return '<section class="tr-teil' + (p.kompakt ? " kompakt" : "") + (p.kompakt2 ? " halb" : "") + '" data-t="' + esc(p.n) + '">' + (p.kompakt || p.kompakt2 ? '<div class="tr-kp">' + q + felder + '</div>' : q + felder) + '<div class="tr-fb" aria-live="polite"></div><div class="tr-hl"></div>' +
-    '<div class="tr-acts">' + ((p.hilfe || []).length ? '<button type="button" data-hilfe>Hinweis zeigen</button>' : '') + '<button type="button" data-loes>' + (kr ? "Mit der Lösung vergleichen" : "Lösung zeigen") + '</button></div>' +
+    '<div class="tr-fuss"><div class="tr-acts">' + ((p.hilfe || []).length ? '<button type="button" data-hilfe>Hinweis zeigen</button>' : '') + '<button type="button" data-loes>' + (kr ? "Mit der Lösung vergleichen" : "Lösung zeigen") + '</button></div>' + mrBtn(mk) + '</div>' + mrWrap(c, mk) +
     '<div class="tr-loes" hidden>' + trHeft(p) + (kr ? '<div class="tr-kr"><b>Hak ab, was bei dir auf dem Blatt steht:</b>' + kr.map((k, i) => '<label><input type="checkbox" data-kr="' + i + '"><span>' + TR.fmt(k) + '</span></label>').join("") + '</div>' : '') + '</div></section>';
 }
 function trTask(c, x) {
@@ -117,8 +119,8 @@ function trTask(c, x) {
   return '<div class="tr" id="tr" data-id="' + c.id + '" data-a="' + a.id + '">' +
     '<div class="tr-top"><a class="tr-x" href="' + trHref(c) + '" aria-label="Zur Übersicht">' + ICO.x + '</a><div class="tr-prog" role="progressbar" aria-valuemin="0" aria-valuemax="' + n + '" aria-valuenow="' + s.ok + '"><i style="width:' + (s.ok / n * 100).toFixed(1) + '%"></i></div><span class="tr-cnt">Aufgabe ' + x.nr + ' von ' + n + '</span></div>' +
     '<main class="tr-sheet"><header class="tr-kopf"><div class="tr-chips"><span class="tr-chip' + (a.mit ? " mit" : "") + '">' + (a.mit ? "GeoGebra erlaubt" : "Ohne Hilfsmittel") + '</span><span class="tr-chip z">' + a.min + ' Min.</span>' + (st === "ok" ? '<span class="tr-chip ok">✓ sitzt</span>' : st === "nochmal" ? '<span class="tr-chip no">↻ nochmal</span>' : '') + '</div><h1>' + esc(a.titel) + '</h1><p class="tr-src">' + esc(a.quelle) + '</p></header>' +
-    (a.text ? '<div class="tr-text">' + TR.fmt(a.text) + '</div>' : '') + (a.plot ? trPlot(a.plot) : '') + (a.bilder ? '<div class="tr-figs">' + a.bilder.map(p => trPlot(p, "k")).join("") + '</div>' : '') + trMerke(c, a) +
-    a.teile.map(trTeil).join("") +
+    (a.text ? '<div class="tr-text">' + TR.fmt(a.text) + '</div>' : '') + (a.plot ? trPlot(a.plot) : '') + (a.bilder ? '<div class="tr-figs' + (a.bilder.some(p => (p.w || 0) > 300) ? " breit" : "") + '">' + a.bilder.map(p => trPlot(p, "k")).join("") + '</div>' : '') + trMerke(c, a) +
+    a.teile.map(p => trTeil(p, c, a)).join("") +
     '<section class="tr-end"><h2>Aufschrieb vergleichen</h2>' + ((a.achten || []).length ? '<p>Schau auf dein Blatt und hak ab, was dasteht:</p><div class="tr-acht">' + a.achten.map(t => '<label><input type="checkbox"><span>' + TR.fmt(t) + '</span></label>').join("") + '</div>' : '') +
     '<div class="tr-fazit" id="tr_fazit"></div><div class="tr-btns"><button type="button" class="btn lg" data-fertig="ok">✓ Kann ich</button><button type="button" class="btn lg" data-fertig="nochmal">↻ Nochmal üben</button></div></section></main>' +
     '<nav class="tr-nav">' + (pv ? '<a href="' + trHref(c, pv.a.id) + '">‹ Aufgabe ' + pv.nr + '</a>' : '<span></span>') + '<a href="' + trHref(c) + '">Alle Aufgaben</a>' + (nx ? '<a href="' + trHref(c, nx.a.id) + '">Aufgabe ' + nx.nr + ' ›</a>' : '<span></span>') + '</nav></div>';
@@ -177,6 +179,7 @@ function bindTraining() {
     const ks = [...el.querySelectorAll("[data-kr]")]; ks.forEach(k => { const key = p.n + "." + k.dataset.kr; k.checked = !!S.kr[key]; k.onchange = () => { if (k.checked) S.kr[key] = 1; else delete S.kr[key]; const voll = ks.every(y => y.checked); if (voll) S.ok[p.n] = 1; else delete S.ok[p.n]; el.classList.toggle("ok", voll); save(); fazit(); }; });
   });
   fazit();
+  mrBind(root, c, key => { const p = a.teile.find(y => MR.keyT(c.id, a.id, y.n) === key); return p ? MR.antwort(p, i => S.v[p.n + "." + i]) : ""; });
 
   let laeuft = false;
   root.querySelectorAll("[data-fertig]").forEach(b => b.onclick = async () => {

@@ -909,6 +909,26 @@ test("Lernbuch: Aufgaben haben stabile Haken-Schlüssel und Checklisten-Punkte; 
   assert.equal(BK.pointDone(c, "6", { [BK.doneKey("anderer", keys[0])]: "x" }), false);
 });
 
+/* ---------- Gemerkte Aufgaben (js/merken.js) ---------- */
+test("Merken: Formelzeichen werden zu normalem Text", () => {
+  const MR = require("../js/merken.js");
+  [["\\f{π}{4}", "π/4"], ["sin(x − \\f{π}{4})", "sin(x − π/4)"], ["\\f{1}{2}x", "(1/2)x"], ["\\f{3 + (−1)}{2} = 1", "(3 + (−1))/2 = 1"], ["x_{1,2} = −\\f{p}{2} ± \\w{(\\f{p}{2})^{2} − q}", "x₁,₂ = −p/2 ± √((p/2)² − q)"], ["5x^{−2} − 3", "5x⁻² − 3"], ["**fett** und `f(x) = 2^x`", "fett und f(x) = 2^x"], ["", ""], [null, ""]]
+    .forEach(([a, b]) => assert.equal(MR.plain(a), b));
+});
+test("Merken: Themenbereich, Reihenfolge und Text zum Kopieren", () => {
+  const MR = require("../js/merken.js"), TR = require("../js/kurs-training.js"), BK = require("../js/kurs-buch.js"), KD = require("../js/kurs-db.js"); const raw = JSON.parse(require("fs").readFileSync(__dirname + "/kurs-beispiel.json", "utf8"));
+  const kap = raw.chapters[0], teil = (n, x) => Object.assign({ n, q: "Frage " + n, fx: "f(x) = x^{2}", felder: [{ typ: "wahl", l: "Richtung", o: ["links", "rechts"], a: 1 }, { typ: "zahl", l: "Wert =", a: 2 }], weg: [["x = \\f{π}{2}", "Randnotiz", ": 2"]] }, x);
+  raw.training = { titel: "Klausurtraining", bloecke: [{ id: "b1", titel: "Eins", aufgaben: [{ id: "x1", titel: "Erste", quelle: "Blatt 1", min: 5, kap: kap.id, punkte: ["3"], text: "Aufgabentext", teile: [teil("a"), teil("b", { thema: "Verschiebung" })] }, { id: "x2", titel: "Zweite", quelle: "Blatt 2", min: 5, bereich: "Eigener Bereich", teile: [teil("a")] }] }] };
+  const c = KD.build(raw), map = {}; map[MR.keyT(c.id, "x2", "a")] = { d: "2026-12-20" }; map[MR.keyT(c.id, "x1", "b")] = { d: "2026-12-20", a: "Richtung: links", n: "Warum?" }; map[MR.keyT(c.id, "gibtsnicht", "a")] = { d: "2026-12-20" }; map["anderer-kurs:t:x1:a"] = { d: "2026-12-20" };
+  const l = MR.list(c, map); assert.deepEqual(l.map(x => x.thema), ["Verschiebung", "Zweite"], "Kurs-Reihenfolge, Unbekanntes und andere Kurse fehlen");
+  assert.deepEqual(MR.gruppen(l).map(g => g.bereich), [c.chapters[0].short, "Eigener Bereich"]);
+  const eins = MR.text(c, [l[0]], "22.12.2026"); [/Hilf mir bitte bei dieser Aufgabe/, /Klausur ist am 22\.12\.2026/, /Thema: Verschiebung \(Punkt 3 auf dem Zettel\)/, /„Erste“, Teil b/, /f\(x\) = x²/, /eingetippt: Richtung: links/, /verstehe ich nicht: Warum\?/, /x = π\/2 {3}\| : 2 {3}\(Randnotiz\)/].forEach(r => assert.match(eins, r)); assert.doesNotMatch(eins, /undefined|\\f|\{/);
+  const zwei = MR.text(c, l); assert.match(zwei, /=== Aufgabe 2 von 2 ===/); assert.equal(MR.text(c, []), "");
+  assert.equal(MR.antwort(raw.training.bloecke[0].aufgaben[0].teile[0], i => [1, " 2,5 "][i]), "Richtung: rechts; Wert: 2,5"); assert.equal(MR.antwort(raw.training.bloecke[0].aufgaben[0].teile[0], () => null), "");
+  const b = BK.allTasks(c)[0]; if (b) { const x = MR.info(c, MR.keyB(c.id, b.key)); assert.equal(x.art, "b"); assert.ok(x.frage && x.bereich); }
+  assert.equal(TR.all(c).length, 2);
+});
+
 /* ---------- Klausurtraining (js/kurs-training.js) ---------- */
 test("Training: Zahlen, Listen, Punkte und Terme werden so gelesen, wie man sie tippt", () => {
   const TR = require("../js/kurs-training.js"); const nah = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + " ≠ " + b);
