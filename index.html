@@ -1214,6 +1214,7 @@ a.ku-crash-card{display:flex;align-items:center;gap:14px;margin:12px 0;color:var
 @media print{.side,.mnav,.ku-noprint,.topbar{display:none!important}.main{margin:0!important;padding:0!important}.card{box-shadow:none!important;break-inside:avoid}.ku-sheet{grid-template-columns:1fr 1fr}body{background:#fff}}
 </style>
 <link rel="stylesheet" href="css/buch.css">
+<link rel="stylesheet" href="css/training.css">
 </head>
 <body>
 <div class="app">
@@ -1251,7 +1252,7 @@ a.ku-crash-card{display:flex;align-items:center;gap:14px;margin:12px 0;color:var
 /* =====================================================================
    LERN-COCKPIT · Core (Schulorganisation, gemeinsame Helfer)
    ===================================================================== */
-const APP_VERSION="49";   // bei jedem Update erhöhen – gleich wie CACHE in sw.js (Test prüft das), unten auf der Startseite sichtbar
+const APP_VERSION="50";   // bei jedem Update erhöhen – gleich wie CACHE in sw.js (Test prüft das), unten auf der Startseite sichtbar
 /* ---------- SUPABASE ---------- */
 const SB_URL="https://tafksekafwihvrwxxzdh.supabase.co";
 const SB_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRhZmtzZWthZndpaHZyd3h4emRoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgzNjYxNjAsImV4cCI6MjEwMzk0MjE2MH0.25GTHOHZikQAIKkk7SCtBLHyc3fX9KWMNC6RBFJ0dXQ";
@@ -1465,7 +1466,7 @@ const ICO={
 };
 const NAV_MAIN=["dashboard","faecher","vokabeln","lernplan","wiederholung"];const NAV_TOOLS=["trainer","material","spiele","ki","fortschritt"];
 const NAV_SCHOOL=["aufgaben","stundenplan","noten","info"];
-const TITLES={buch:"Lernbuch",faecher:"Fächer",fach:"Fach",fehler:"Fehlerheft",wiederholung:"Wiederholung",drill:"Französisch-Kurs",mathe:"Mathe-Checkliste",dashboard:"Dashboard",vokabeln:"Vokabeln",lernplan:"Lernplan",klausur:"Lernplan",trainer:"Trainer",material:"Material",spiele:"Spiele",ki:"KI",fortschritt:"Fortschritt",aufgaben:"Aufgaben",noten:"Noten",stundenplan:"Stundenplan",info:"Infos",ernaehrung:"Ernährung",einstellungen:"Einstellungen"};
+const TITLES={training:"Klausurtraining",kurs:"Lernkurs",buch:"Lernbuch",faecher:"Fächer",fach:"Fach",fehler:"Fehlerheft",wiederholung:"Wiederholung",drill:"Französisch-Kurs",mathe:"Mathe-Checkliste",dashboard:"Dashboard",vokabeln:"Vokabeln",lernplan:"Lernplan",klausur:"Lernplan",trainer:"Trainer",material:"Material",spiele:"Spiele",ki:"KI",fortschritt:"Fortschritt",aufgaben:"Aufgaben",noten:"Noten",stundenplan:"Stundenplan",info:"Infos",ernaehrung:"Ernährung",einstellungen:"Einstellungen"};
 const SUBTITLES={wiederholung:"Arbeiten nachbereiten und Fehler verstehen.",aufgaben:"Hausaufgaben und To-dos an einem Ort.",noten:"Punkte, Schnitt und Verlauf pro Halbjahr.",stundenplan:"Deine Woche. Tippe auf eine Stunde für Details.",info:"Termine, Neuigkeiten und alles rund um die Schule.",ernaehrung:"Dein Plan für einen Schultag.",einstellungen:"Tagesziel, Erinnerungen und Datenbank."};
 function navBadge(name){if(!STATE.loaded)return "";
  if(name==="aufgaben"){const n=openHW().filter(h=>h.faellig&&daysUntil(h.faellig)<=1).length;return n?'<span class="nbadge'+(openHW().some(h=>h.faellig&&daysUntil(h.faellig)<0)?" hot":"")+'">'+n+'</span>':""}
@@ -1781,6 +1782,8 @@ if(!location.hash)location.hash="#/dashboard";
 <script src="js/views-kurs.js"></script>
 <script src="js/kurs-buch.js"></script>
 <script src="js/views-buch.js"></script>
+<script src="js/kurs-training.js"></script>
+<script src="js/views-training.js"></script>
 <script src="js/views-rueckblick.js"></script>
 <script src="js/views-wiederholung.js"></script>
 <script src="js/motivation.js"></script>

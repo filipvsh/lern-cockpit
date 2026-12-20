@@ -39,6 +39,7 @@ Wer am Cockpit arbeitet oder für Filip lernt, liest zuerst dieses Dokument.
 | Schreib-/Heftaufgaben | ✍️ Aufgaben aus Heft/Buch der Lehrkraft; Operatoren-Training (nennen, erläutern, beurteilen) |
 | Erklär-Aufgabe | „Erklär es in 3 Sätzen“ (Feynman), danach Musterantwort zum Vergleichen |
 | Merkblatt | alles Wichtige auf einer druckbaren Seite |
+| Klausurtraining | für die letzten Tage: 15–25 ausgewählte Aufgaben der Lehrkraft auf eigenen Seiten, Ergebnis wird geprüft, dann Musteraufschrieb (`training`, siehe `docs/KURS-FORMAT.md`) |
 | Probe-Klausur | in der App, ohne Hilfe, mit Note, plus Blitz |
 | Fehlerheft | falsche Antworten kommen automatisch wieder |
 | Crashkurs | Vorabend: nur das Wichtigste und alle bisherigen Fehler |

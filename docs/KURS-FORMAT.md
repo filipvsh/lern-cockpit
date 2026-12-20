@@ -24,6 +24,7 @@ node tools/kurs-hochladen.mjs <kurs.json>     # eintragen + zurücklesen + Check
 | `datum` | empfohlen | Klausurtag `JJJJ-MM-TT` (muss zu `klausuren.datum` passen) |
 | `title`, `sub` | ja | Titel und Unterzeile |
 | `termLabel` | nein | `"Vokabeln"` statt „Fachbegriffe“ (Sprachen) |
+| `training` | nein | **Klausurtraining** (Version 50): wenige, ausgewählte Aufgaben in Blöcken, jede auf ihrer eigenen Seite (`#/training/<id>`). Aufbau unten im Abschnitt „Klausurtraining“. Auf der Klausur-Seite steht es dann ganz oben. |
 | `buch` | nein | `true` = der Kurs bekommt das **Lernbuch** (Version 46): Auf der Klausur-Seite erscheint „Was möchte ich üben?“, dazu ein Buch mit Doppelseiten (`#/buch/<id>`). Alles andere bleibt gleich (Lernstand, IDs). |
 | `termQ`, `termAsk`, `termRule`, `defQ` | nein | Fragetexte des Begriffe-Trainers, z. B. `"Wie heißt das auf Englisch?"` |
 
@@ -48,7 +49,7 @@ Im Plan: `{ "t": "…", "lernen": "<Kapitel-id>" }` (oder `true`) springt ins Be
 | `tbl` | Tabelle, erste Zeile = Kopf |
 | `flow` | Fließdiagramm / Wirkungskette: `["Schritt", ["Schritt", "Zusatz"], …]` |
 | `bars` | Balkendiagramm: `[["Name", Zahl, "Anzeige"]]`, Titel in `barsTitle` |
-| `plot` | Funktionsgraph: `{ "fns": ["x^2", {"f": "2x+1", "label": "g"}], "x": [-3, 3], "y": [-1, 9], "xl", "yl", "title", "marks": [{"x","y","label"}], "xpi": true }` – Kurven werden am Rand sauber abgeschnitten (Pole werden nicht verbunden), Achsen laufen durch den Ursprung, Beschriftungen weichen den Kurven aus; `"xpi": true` setzt die Teilstriche bei Vielfachen von π/2 (Sinus-Bilder); lange Kurvennamen (> 9 Zeichen) kommen in eine Legende |
+| `plot` | Funktionsgraph: `{ "fns": ["x^2", {"f": "2x+1", "label": "g"}], "x": [-3, 3], "y": [-1, 9], "xl", "yl", "title", "marks": [{"x","y","label"}], "xpi": true }` – Kurven werden am Rand sauber abgeschnitten (Pole werden nicht verbunden), Achsen laufen durch den Ursprung, Beschriftungen weichen den Kurven aus; `"xpi": true` setzt die Teilstriche bei Vielfachen von π/2 (Sinus-Bilder); lange Kurvennamen (> 9 Zeichen) kommen in eine Legende; `xs`/`ys` = Abstand der Teilstriche, `sub: 2` = halbe Kästchen dazwischen, `flaechen: [{ "x": [0, 2], "y": [0, 3] }]` = markiertes Rechteck, `w: 240` = kleines Bild (seit Version 50) |
 | `svg` | eigene Skizze (nur Formen und Text; keine Links, Skripte, Bilder). `viewBox` ca. 420 breit, Schrift über Klassen `e-t` (fett), `e-s` (klein), Kästen `e-b1/2/3`, Pfeile `e-ar` |
 | `ex` | Beispiel zum Aufdecken: `{ "q", "steps": [ … ], "a" }` |
 | `drill` | Begriffe des Kapitels **direkt im Abschnitt eintippen** (Erklärung → Begriff, sofort richtig/falsch, Falsches kommt noch mal): `true` = alle, Zahl = die ersten n, oder Liste `["Begriff", …]` aus `terms` (seit Version 43) |
@@ -82,6 +83,32 @@ Eintippen, Karteikarten, Zuordnen und „Nur die schweren“. Der Stand der drei
 Das Buch entsteht aus den Kapiteln, ohne neue Felder: Abschnitte mit `ex` sind Beispiele, Abschnitte, deren Überschrift mit „Trainingsblatt“, „Lerntheke“, „Gruppenblatt“, „Aufgabe“ beginnt (oder „Kontrolle zu …“/„Bild zu …“ als zugehöriges Bild), sind Aufgaben; alles andere ist Erklärung. Optional legt `"art": "erklaerung" | "beispiel" | "aufgabe"` am Abschnitt selbst fest, was er ist. Pro Kapitel gibt es einen Erklärteil und einen Aufgabenteil, dazu den Anhang (Fachbegriffe, Videos, Merkblatt, Am Gerät rechnen, Probe). Bild-Abschnitte („Kontrolle zu …“/„Bild zu …“, nur ein Bild, keine Aufgabe) hängen im Buch an der Aufgabe davor: „Kontrolle …“ erscheint erst in der Lösung, „Bild zu …“ steht bei der Aufgabe; mit `"bild": "loesung"` bzw. `"bild": "aufgabe"` am Abschnitt lässt sich das festlegen. Unter jeder Aufgabe zeigt das Buch „Das verlangt der Operator“ (aus den Operator-Wörtern im Aufgabentext, Wortlaut wie im Kapitel „Operatoren“). Pro Aufgabe: `ex.steps` = Hinweise (ganze Sätze, einzeln aufdeckbar, ohne das Ergebnis zu verraten), `ex.a` = Lösung mit Lösungsweg – eine Zeile je Teil `(a) … → **Ergebnis**`, Fortsetzungszeilen mit zwei Leerzeichen; `**…**` hebt das Ergebnis hervor. `tip` steht im Buch in der Randspalte (bei Aufgaben als aufdeckbarer Hinweis), `f` als blauer Merke-Kasten.
 
 **Aufgaben abhaken + Checkliste:** Jede Aufgabe im Buch hat ein Kästchen „Erledigt“ (gespeichert in `einstellungen.kurs_aufgaben` = `{ "<Kurs-ID>:<Kapitel-ID>|<Überschrift>": "JJJJ-MM-TT" }`; doppelte Überschriften bekommen `#2`). Am Abschnitt der Aufgabe: `"thema": "pq-Formel"` (Themenzeile über der Aufgabe: „Thema: pq-Formel · Zettel 6“) und `"punkt": "6"` oder `["7","8"]` (die Zettel-Punkte = Checklisten-Nr., zu denen die Aufgabe gehört). Regel: Ein Checklisten-Punkt wird ✅ „Kann ich“, sobald alle seine Aufgaben abgehakt sind; fehlt danach ein Haken, geht er von ✅ auf 🟡. Setzt man den Punkt in der Checkliste auf ✅, werden seine Aufgaben abgehakt; setzt man ihn zurück, bleiben die Aufgaben-Haken stehen. Punkte ohne Aufgaben bleiben von Hand. Ohne `thema`/`punkt` gibt es nur das Kästchen. Die Kursdaten müssen vor der App hochgeladen werden (ältere App-Versionen ignorieren die Felder).
+
+## `training` (Klausurtraining, optional)
+
+Für die letzten Tage vor der Klausur: 15–25 Aufgaben der Lehrkraft, zusammen höchstens 4 Stunden, die jeden Punkt der Checkliste abdecken. Nichts ausdenken – nur Blätter, Buch und alte Klausuren der Lehrkraft (`quelle` angeben).
+
+```json
+"training": { "titel": "Klausurtraining", "lehrkraft": "Frau/Herr …", "sub": "Aufgaben aus …", "offen": { "t": "Was fehlt und warum", "vid": "<Video-ID aus einem Kapitel>" },
+  "bloecke": [ { "id": "b1", "titel": "Nullstellen von Hand", "sub": "optional", "tag": "2026-12-20", "aufgaben": [ {
+    "id": "n1", "titel": "…", "quelle": "Trainingsblatt …, Nr. 5", "min": 12, "mit": false, "punkte": ["6"],
+    "kap": "nullstellen", "buch": ["nullstellen|<Überschrift der Aufgabe im Kapitel>"], "vids": ["<ID>"],
+    "text": "Aufgabentext", "plot": { … }, "bilder": [ { … } ],
+    "merke": { "t": "…", "f": "Formel", "tbl": [["Kopf", "Kopf"], ["…", "…"]], "svg": "<svg …>", "t2": "…" },
+    "teile": [ { "n": "a", "q": "Frage", "fx": "f(x) = …", "pkt": 2, "hilfe": ["Hinweis 1", "Hinweis 2"],
+      "felder": [ { "typ": "zahlen", "l": "Nullstellen", "a": [0, 4, -4], "fehler": [[[0, 4], "Rückmeldung genau zu dieser falschen Antwort"]] } ],
+      "weg": [["f(x) = 0", "Randnotiz"], ["12x − 3x^{3} = 0", "", ": 3"]], "plot": { … }, "auch": "andere richtige Wege" } ],
+    "achten": ["Punkt zum Abhaken beim eigenen Aufschrieb"] } ] } ] }
+```
+
+- **Formelzeichen** in allen Texten: `\f{a}{b}` Bruch, `\w{…}` Wurzel, `^{…}` hoch, `_{…}` tief, `**fett**`, `` `Befehl` `` (im JSON den Backslash doppelt schreiben).
+- **`mit`**: `true` = GeoGebra erlaubt, sonst „Ohne Hilfsmittel“. **`tag`**: Tag, an dem der Block dran ist. **`buch`**: dieselbe Aufgabe im Buch – „Kann ich“ hakt sie dort ab und zieht die Checkliste nach.
+- **`felder`** (wird geprüft): `zahlen` (Menge, Reihenfolge egal), `zahl`, `punkte` (`[[x, y], …]`), `term` (Term in x, verglichen werden die Werte), `wahl` (`o` Auswahl, `a` Index, `nein: { "0": "…" }`, `tipp`). Dazu `tol` (erlaubte Abweichung), `zeit: true` (Uhrzeit), `pi: true` (π-Taste), `ph` (Beispiel im Feld). Gelesen werden auch `1/2`, `2π`, `7:30`, `x₁ = 4`, Einheiten.
+- **`kriterien`** statt `felder` bei „Erklären/Begründen/Zeigen/Skizzieren“: Filip vergleicht mit der Lösung und hakt ab, was bei ihm steht.
+- **`weg`**: Musteraufschrieb Zeile für Zeile: `[was auf dem Blatt steht, Randnotiz, Umformung]`. `schritt: true` zeigt `n` ohne Klammer, `kompakt`/`kompakt2` = kurze Teilaufgaben platzsparend.
+- `kurs-check.mjs` prüft, dass jede richtige Antwort erkannt wird und jede Antwort aus `fehler` genau ihre Rückmeldung bekommt. Rechnungen trotzdem unabhängig nachrechnen.
+- Stand: `einstellungen.kurs_training` = `{ "<Kurs-ID>:<Aufgabe>": { "s": "ok" | "nochmal", "d": "JJJJ-MM-TT" } }`; Angefangenes nur auf dem Gerät. Aufgaben-`id` nie ändern.
+- Im `plan` springt `"training": "b1"` zum Block, `"training": true` zur Übersicht.
 
 ## `sheet` (Merkblatt)
 

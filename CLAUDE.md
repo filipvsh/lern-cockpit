@@ -53,6 +53,8 @@ termKey(), examKeys, blitzKeys, testsKey, crSheet …). Klausur-Kacheln, Empfehl
 - Kein Logo mehr oben links (seit Version 46). Fach → eine einheitliche Liste (`V.fach`): Klausur zuerst, dann Vokabeln, Fehlerheft, Hausaufgaben, Note, Infos, frühere Klausuren (`js/views-rueckblick.js`: Note, Lernplan von damals, Zusammenfassung).
 - Lernbuch: Kurse mit `"buch": true` zeigen auf der Klausur-Seite „Was möchte ich üben?“ und öffnen ein Buch mit Doppelseiten (`js/kurs-buch.js` rechnet, `js/views-buch.js` zeigt, `css/buch.css` gestaltet; Route `#/buch/<kursId>?p=<Anker>`). Lernstand und IDs sind dieselben wie im Lernkurs.
 
+- Klausurtraining: Kurse mit `"training"` zeigen auf der Klausur-Seite zuerst „Klausurtraining“ – ausgewählte Aufgaben der Lehrkraft, jede auf ihrer eigenen Seite, Ergebnis eintippen → sofort geprüft → Musteraufschrieb mit Randnotizen → „Kann ich“/„Nochmal üben“ (`js/kurs-training.js` prüft, `js/views-training.js` zeigt, `css/training.css` gestaltet; Route `#/training/<kursId>?a=<Aufgabe>`; Stand in `kurs_training`).
+
 ## Technik
 
 - Neue js-Datei: in `index.html` (Reihenfolge beachten) **und** in `sw.js` SHELL eintragen.

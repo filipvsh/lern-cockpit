@@ -457,7 +457,7 @@ function bindTrainer() {
    ===================================================================== */
 const ROUTE = { name: "dashboard", sub: "", id: "", query: {} };
 const ALIASES = { klausuren: "lernplan", statistik: "fortschritt" };
-const OWN_HEADER = ["wiederholung", "dashboard", "vokabeln", "lernplan", "trainer", "material", "spiele", "extrem", "klausur", "lektion", "drill", "mathe", "faecher", "fach", "fehler", "kurs", "buch", "ki", "fortschritt", "auth"];
+const OWN_HEADER = ["wiederholung", "dashboard", "vokabeln", "lernplan", "trainer", "material", "spiele", "extrem", "klausur", "lektion", "drill", "mathe", "faecher", "fach", "fehler", "kurs", "buch", "training", "ki", "fortschritt", "auth"];
 const ENGINE_FREE = ["wiederholung", "aufgaben", "stundenplan", "noten", "info", "ernaehrung", "einstellungen"];
 function parseRoute() {
   let h = location.hash.replace(/^#\/?/, ""); const qi = h.indexOf("?"); let q = {};
@@ -483,7 +483,7 @@ function route() {
   const needs = !["ernaehrung", "info", "auth"].includes(name);
   if (needs && !STATE.loaded) { view.innerHTML = STATE.error ? '<div class="page narrow"><div class="card" style="margin-top:var(--s9)">' + emptyState("info", "Keine Verbindung", "Der Speicher ist gerade nicht erreichbar und auf diesem Gerät gibt es noch keinen gespeicherten Stand.<br><span class=\"t-cap\">" + esc(STATE.error) + "</span>", '<button class="btn primary sm" onclick="init()">Erneut versuchen</button>') + '</div></div>' : skeleton(); return; }
   document.onkeydown = null;
-  const focus = name === "auth" || name === "buch" || (name === "trainer" && ROUTE.sub === "session");
+  const focus = name === "auth" || name === "buch" || (name === "training" && !!ROUTE.query.a) || (name === "trainer" && ROUTE.sub === "session");
   const key = name + "/" + ROUTE.sub; const enter = key !== LAST_KEY; LAST_KEY = key;
   try {
     let html = V[name]();
@@ -495,7 +495,7 @@ function route() {
   if (enter && !ROUTE.query.keep) window.scrollTo({ top: 0 });
 }
 function bindPage(name) {
-  const b = { auth: bindAuth, dashboard: bindDashboard, aufgaben: bindAufgaben, lernplan: bindLernplan, noten: bindNoten, vokabeln: bindVokabeln, stundenplan: bindStundenplan, info: bindInfo, trainer: bindTrainer, material: bindMaterial, spiele: bindSpiele, extrem: bindExtrem, klausur: bindKlausur, lektion: bindLektion, drill: bindDrill, mathe: bindMathe, fach: bindFach, fehler: bindFehler, kurs: bindKurs, buch: bindBuch, ki: bindKI, einstellungen: bindEinstellungen, fortschritt: bindMotivation, wiederholung: bindWiederholung }[name];
+  const b = { auth: bindAuth, dashboard: bindDashboard, aufgaben: bindAufgaben, lernplan: bindLernplan, noten: bindNoten, vokabeln: bindVokabeln, stundenplan: bindStundenplan, info: bindInfo, trainer: bindTrainer, material: bindMaterial, spiele: bindSpiele, extrem: bindExtrem, klausur: bindKlausur, lektion: bindLektion, drill: bindDrill, mathe: bindMathe, fach: bindFach, fehler: bindFehler, kurs: bindKurs, buch: bindBuch, training: bindTraining, ki: bindKI, einstellungen: bindEinstellungen, fortschritt: bindMotivation, wiederholung: bindWiederholung }[name];
   if (b) b();
 }
 window.addEventListener("hashchange", () => { closeModal(); const prev = ROUTE.name + "/" + ROUTE.sub; parseRoute(); if (ROUTE.name + "/" + ROUTE.sub !== prev) VOK_FILTER = ""; route(); });

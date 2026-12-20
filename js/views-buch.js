@@ -171,10 +171,11 @@ function kmBuchMenu(k, c) {
   const errs = typeof fehlerOf === "function" ? fehlerOf(c.fach).length : 0; const pl = c.plan || [], t = todayISO(), day = pl.find(p => p.d === t) || pl.find(p => p.d > t);
   const opt = (href, ico, title, sub, bar, cls) => '<a class="bkm-opt' + (cls ? " " + cls : "") + '" href="' + href + '"><span class="bkm-ico">' + ico + '</span><b>' + title + '</b><span class="t-sub">' + sub + '</span>' + (bar != null ? '<span class="bkm-bar"><i style="width:' + bar + '%"></i></span>' : '') + '</a>';
   const today = day ? '<div class="card bkm-today"><div class="km-row-h"><b>📅 Lernplan ' + (day.d === t ? "heute" : fmtDL(day.d)) + ': ' + esc(day.title) + '</b></div><ul class="ku-tasks">' + day.tasks.map(x => bkTask(c, x)).join("") + '</ul></div>' : "";
-  return today + '<div class="bkm-q"><h2>Was möchte ich üben?</h2><div class="t-sub">Alles steckt in einem Buch. Such dir aus, womit du anfängst.</div></div>' +
+  const tr = typeof trCard === "function" ? trCard(c) : "";   // Klausurtraining: wenige, ausgewählte Aufgaben auf eigenen Seiten
+  return tr + (tr ? "" : today) + '<div class="bkm-q"><h2>' + (tr ? 'Nachlesen und mehr üben' : 'Was möchte ich üben?') + '</h2><div class="t-sub">' + (tr ? 'Das Buch mit allen Erklärungen und allen Aufgaben, dazu Begriffe und Videos.' : 'Alles steckt in einem Buch. Such dir aus, womit du anfängst.') + '</div></div>' +
     '<div class="bkm-opts">' +
-    opt(B("lesen"), "📖", "Erklärungen lesen", gel + " von " + c.chapters.length + " Kapiteln gelesen", Math.round(gel / c.chapters.length * 100), "main") +
-    opt(B("papier"), "✏️", "Rechnen auf Papier", plural(nTasks, "Aufgabe", "Aufgaben") + " mit Hinweis und Lösung zum Aufdecken", null) +
+    opt(B("lesen"), "📖", "Erklärungen lesen", gel + " von " + c.chapters.length + " Kapiteln gelesen", Math.round(gel / c.chapters.length * 100), tr ? "" : "main") +
+    opt(B("papier"), "🗂️", tr ? "Alle Aufgaben im Buch" : "Rechnen auf Papier", plural(nTasks, "Aufgabe", "Aufgaben") + " mit Hinweis und Lösung zum Aufdecken", null) +
     opt(B("geraet"), "📱", "Am Gerät rechnen", "Zufällige Aufgaben, sofort kontrolliert", null) +
     opt(B("begriffe"), "🔤", kuTL(c), plural(nTerms, "Begriff", "Begriffe") + " lesen und eintippen", null) +
     (vids.length ? opt(B("videos"), "🎬", "Videos ansehen", vs + " von " + vids.length + " gesehen", Math.round(vs / vids.length * 100)) : "") +
@@ -191,9 +192,10 @@ function kmBuchMenu(k, c) {
 V.buch = () => {
   if (!STATE.loaded) return pageHead("Lernbuch");
   const c = kursById(ROUTE.sub || ""); if (!c || !buchOn(c)) { location.hash = c ? "#/kurs/" + c.id : "#/faecher"; return ""; }
-  const kl = c.klausur_id ? klById(c.klausur_id) : null; const back = kl ? "#/klausur/" + esc(kl.id) : "#/kurs/" + c.id;
+  const kl = c.klausur_id ? klById(c.klausur_id) : null; const z = ROUTE.query.z && typeof TR !== "undefined" && TR.all(c).find(x => x.a.id === ROUTE.query.z);   // aus einer Trainings-Aufgabe geöffnet → dorthin zurück
+  const back = z ? trHref(c, z.a.id) : kl ? "#/klausur/" + esc(kl.id) : "#/kurs/" + c.id, backT = z ? "Zurück zu Aufgabe " + z.nr : c.fach;
   return '<div class="bk" id="bk" data-id="' + c.id + '">' +
-    '<div class="bk-top"><a class="bk-back" href="' + back + '" aria-label="Buch verlassen, zurück zu ' + esc(c.fach) + '">' + ICO.back + '<span>' + esc(c.fach) + '</span></a><div class="bk-wf" id="bk_way"></div><button type="button" class="bk-tocbtn" id="bk_toc">☰ Alle Kapitel</button></div>' +
+    '<div class="bk-top"><a class="bk-back" href="' + back + '" aria-label="Buch verlassen: ' + esc(backT) + '">' + ICO.back + '<span>' + esc(backT) + '</span></a><div class="bk-wf" id="bk_way"></div><button type="button" class="bk-tocbtn" id="bk_toc">☰ Alle Kapitel</button></div>' +
     '<div class="bk-desk"><button type="button" class="bk-nav prev" data-bkturn="-1" aria-label="Zurückblättern">‹</button><div class="bk-spread" id="bk_spread"></div><button type="button" class="bk-nav next" data-bkturn="1" aria-label="Weiterblättern">›</button></div>' +
     '<div class="bk-bot"><div class="bk-pager"><button type="button" data-bkturn="-1" aria-label="Zurückblättern">‹</button></div><div class="bk-pos" id="bk_pos"></div><input type="range" class="bk-slider" id="bk_slider" min="1" max="1" value="1" aria-label="Seite"><div class="bk-pager"><button type="button" data-bkturn="1" aria-label="Weiterblättern">›</button></div></div>' +
     '<div class="bk-drawer" id="bk_drawer"><div class="bk-dshade" data-bkclose></div><div class="bk-dpanel"><div class="bk-dh"><b>Alle Kapitel</b><button type="button" data-bkclose aria-label="Schließen">×</button></div><div class="bk-db" id="bk_dbody"></div></div></div></div>';
