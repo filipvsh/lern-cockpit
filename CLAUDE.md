@@ -54,6 +54,7 @@ termKey(), examKeys, blitzKeys, testsKey, crSheet …). Klausur-Kacheln, Empfehl
 - Lernbuch: Kurse mit `"buch": true` zeigen auf der Klausur-Seite „Was möchte ich üben?“ und öffnen ein Buch mit Doppelseiten (`js/kurs-buch.js` rechnet, `js/views-buch.js` zeigt, `css/buch.css` gestaltet; Route `#/buch/<kursId>?p=<Anker>`). Lernstand und IDs sind dieselben wie im Lernkurs.
 
 - Klausurtraining: Kurse mit `"training"` zeigen auf der Klausur-Seite zuerst „Klausurtraining“ – ausgewählte Aufgaben der Lehrkraft, jede auf ihrer eigenen Seite, Ergebnis eintippen → sofort geprüft → Musteraufschrieb mit Randnotizen → „Kann ich“/„Nochmal üben“ (`js/kurs-training.js` prüft, `js/views-training.js` zeigt, `css/training.css` gestaltet; Route `#/training/<kursId>?a=<Aufgabe>`; Stand in `kurs_training`).
+- Gemerkte Aufgaben: Knopf „🔖 Merken“ an jeder Teilaufgabe im Training und an jeder Aufgabe im Buch; Liste nach Themenbereich unter `#/gemerkt/<kursId>` mit „Text kopieren“ für den Chat. `js/merken.js` (Texte, getestet), `js/views-merken.js` (Anzeige), Stand `einstellungen.kurs_merk`.
 
 ## Technik
 

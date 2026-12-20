@@ -107,6 +107,8 @@ Für die letzten Tage vor der Klausur: 15–25 Aufgaben der Lehrkraft, zusammen 
 - **`kriterien`** statt `felder` bei „Erklären/Begründen/Zeigen/Skizzieren“: Filip vergleicht mit der Lösung und hakt ab, was bei ihm steht.
 - **`weg`**: Musteraufschrieb Zeile für Zeile: `[was auf dem Blatt steht, Randnotiz, Umformung]`. `schritt: true` zeigt `n` ohne Klammer, `kompakt`/`kompakt2` = kurze Teilaufgaben platzsparend.
 - `kurs-check.mjs` prüft, dass jede richtige Antwort erkannt wird und jede Antwort aus `fehler` genau ihre Rückmeldung bekommt. Rechnungen trotzdem unabhängig nachrechnen.
+- **Verständlich schreiben:** Unter dem Originaltext steht „**Das heißt:** …“ in einfachen Worten, jede Teilaufgabe hat mindestens einen Hinweis, neue Themen beginnen mit einer kurzen Seite mit Bild (eine Idee je Seite). Lange Aufgaben in kleine Teile mit höchstens zwei bis drei Feldern zerlegen.
+- **Merken:** Jede Teilaufgabe hat den Knopf „🔖 Merken“. Daraus entsteht unter `#/gemerkt/<Kurs-ID>` eine Liste nach Themenbereich und ein Text zum Kopieren für den Chat (`js/merken.js`, `js/views-merken.js`, Stand in `einstellungen.kurs_merk`). Optional im Kurs: `"thema"` an der Teilaufgabe (genaues Thema, sonst der Titel der Aufgabe) und `"bereich"` an der Aufgabe (Themenbereich, sonst das Kapitel `kap`).
 - Stand: `einstellungen.kurs_training` = `{ "<Kurs-ID>:<Aufgabe>": { "s": "ok" | "nochmal", "d": "JJJJ-MM-TT" } }`; Angefangenes nur auf dem Gerät. Aufgaben-`id` nie ändern.
 - Im `plan` springt `"training": "b1"` zum Block, `"training": true` zur Übersicht.
 

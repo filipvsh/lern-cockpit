@@ -67,10 +67,10 @@ function bkSecBlocks(s, kind, n) {
   if (tip) items[0] = bkAside(items[0], tip);
   return items;
 }
-function bkTaskBlock(s, n, figs, key, pm) {
+function bkTaskBlock(s, n, figs, key, pm, c) {
   const ti = BK.taskInfo(s); figs = figs || []; const pts = BK.pointsOf(s);
   const head = '<div class="bk-thead">' + (s.thema ? '<span class="bk-th">Thema: <b>' + esc(s.thema) + '</b>' + (pts.length ? ' <i>· ' + pts.map(p => '<span data-bkpt="' + esc(p) + '">' + esc(kaPointTxt(pm, p)) + '</span>').join(" + ") + '</i>' : '') + '</span>' : '<span></span>') +
-    (key ? '<label class="bk-done"><input type="checkbox" data-bkdone="' + esc(key) + '"><span>Erledigt</span></label>' : '') + '</div>';
+    (key ? mrBtn(MR.keyB(c.id, key)) + '<label class="bk-done"><input type="checkbox" data-bkdone="' + esc(key) + '"><span>Erledigt</span></label>' : '') + '</div>' + (key ? mrWrap(c, MR.keyB(c.id, key)) : '');
   let h = '<div class="bk-task"><span class="bk-tnum">' + n + '</span><div class="bk-tmain">' + head + '<div class="bk-tsrc"><b>' + esc(ti.src) + '</b>' + (ti.stufe ? ' · ' + esc(ti.stufe) : '') + (ti.nr ? ' · Nr. ' + esc(ti.nr) : '') + '</div>' + (ti.extra ? '<div class="bk-ttl">' + esc(ti.extra) + '</div>' : '');
   if (s.t) h += '<p>' + kuMd(s.t) + '</p>';
   if (s.ex) h += '<div class="bk-q">' + bkQ(s.ex.q) + '</div>' + bkOps(s.ex.q);
@@ -103,7 +103,7 @@ function bkAufgBlocks(c, ch, ci, sp) {
   const gr = BK.groupTasks(sp.aufg, ch.id), nT = gr.tasks.length, pm = kaPointMapFor(c); let n = 0;
   const out = ['<div class="bk-ahead"><small>Kapitel ' + (ci + 1) + ' · Aufgaben</small><h2>' + esc(ch.ico) + ' ' + esc(ch.title) + '</h2><p>' + plural(nT, "Aufgabe", "Aufgaben") + '. Erst auf Papier rechnen – dann Hinweis und Lösung aufdecken, am Ende abhaken. <b class="bk-prog" data-bkprog="' + esc(ch.id) + '"></b></p></div>' +
     '<div class="bk-way"><button type="button" data-mkstart="' + c.unit(ch.id) + '">📱 Am Gerät üben</button></div>'];
-  gr.tasks.forEach(t => out.push(bkTaskBlock(t.s, ++n, t.figs, t.key, pm)));
+  gr.tasks.forEach(t => out.push(bkTaskBlock(t.s, ++n, t.figs, t.key, pm, c)));
   gr.orphans.forEach(f => out.push(bkFigBlock(f.s)));
   return out;
 }
@@ -182,7 +182,8 @@ function kmBuchMenu(k, c) {
     opt(B("merkblatt"), "📋", "Merkblatt", "alles auf einen Blick", null) +
     opt(B("probe"), "📝", "Probe", "Probe-Klausur, Blitz, Crashkurs", null) +
     (c.items ? opt("#/klausur/" + esc(k.id) + "?tab=checkliste", "✅", "Checkliste", "Lehrer-Liste abhaken", null) : "") +
-    (errs ? opt("#/fehler?fach=" + encodeURIComponent(c.fach), "📕", "Fehlerheft", plural(errs, "Fehler", "Fehler") + " üben", null) : "") + '</div>' +
+    (errs ? opt("#/fehler?fach=" + encodeURIComponent(c.fach), "📕", "Fehlerheft", plural(errs, "Fehler", "Fehler") + " üben", null) : "") +
+    (!tr && mrAll(c).length ? opt(mrHref(c), "🔖", "Gemerkte Aufgaben", plural(mrAll(c).length, "Aufgabe", "Aufgaben") + " zum Nachfragen", null) : "") + '</div>' +
     '<div class="bkm-more"><a class="btn" href="' + B("inhalt") + '">📚 Ganzes Buch von vorn</a><a class="btn" href="#/klausur/' + esc(k.id) + '?tab=start">Weitere Werkzeuge der Klausur</a></div>';
 }
 
@@ -218,7 +219,8 @@ function bkToc() {
     h += '<div class="bk-tc"><span class="n">' + (i + 1) + '</span><div class="m"><b>' + esc(ch.short).replace(/\//g, "/<wbr>") + '</b><small>' + (r ? '<span class="ok">✓ gelesen</span>' : 'noch nicht gelesen') + (p ? ' · ' + p + ' % geübt' : '') + '</small></div>' +
       '<div class="p"><button type="button" data-bkgo="k:' + ch.id + '">📖 Erklärung</button>' + (nA ? '<button type="button" data-bkgo="a:' + ch.id + '">✏️ Aufgaben · ' + (nd ? nd + "/" + nA : nA) + '</button>' : '') + '</div></div>'; });
   const ap = bkAppx(c).filter(([id]) => st[id]);
-  if (ap.length) { h += '<div class="bk-tg">Außerdem</div>'; ap.forEach(([id, t]) => { h += '<div class="bk-tc bk-tca"><div class="m"><b>' + esc(t) + '</b></div><div class="p"><button type="button" data-bkgo="' + id + '">Öffnen</button></div></div>'; }); }
+  const ng = mrAll(c).length;
+  if (ap.length || ng) { h += '<div class="bk-tg">Außerdem</div>' + (ng ? '<div class="bk-tc bk-tca"><div class="m"><b>🔖 Gemerkte Aufgaben (' + ng + ')</b></div><div class="p"><a class="btn sm" href="' + mrHref(c) + '">Öffnen</a></div></div>' : ''); ap.forEach(([id, t]) => { h += '<div class="bk-tc bk-tca"><div class="m"><b>' + esc(t) + '</b></div><div class="p"><button type="button" data-bkgo="' + id + '">Öffnen</button></div></div>'; }); }
   return h + '</div>';
 }
 
@@ -312,6 +314,7 @@ function bkBind(sp) {
   sp.querySelectorAll("[data-vid]").forEach(b => b.onclick = async () => { const id = b.dataset.vid, m = Object.assign({}, videoSeen()), was = !!m[id]; if (was) delete m[id]; else m[id] = todayISO(); await setSetting("videos_gesehen", m); if (!was) addXP(5); bkSync(sp); });
   sp.querySelectorAll("[data-bkdone]").forEach(i => i.onchange = async () => { const on = i.checked, t = i.closest(".bk-task"); if (t) t.classList.toggle("done", on); await kaToggle(S.c, i.dataset.bkdone, on); bkSync(sp); });
   sp.querySelectorAll("[data-bkread]").forEach(i => i.onchange = async () => { const m = Object.assign({}, kursRead()), key = S.c.id + ":" + i.dataset.bkread; if (i.checked) { m[key] = todayISO(); addXP(10); } else delete m[key]; await setSetting("kurs_gelesen", m); if (i.checked) toast("✓ Kapitel gelesen – jetzt üben!"); });
+  mrBind(sp, S.c);
   if (sp.querySelector("[data-lmode]")) bindModeSeg();
   sp.querySelectorAll(".bk-body").forEach(b => b.scrollTop = 0);
 }
