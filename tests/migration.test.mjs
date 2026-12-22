@@ -31,7 +31,7 @@ grant all on storage.objects to anon, authenticated;
 create table public.klausuren(id uuid primary key default gen_random_uuid(), fach text, thema text, datum date, themen jsonb default '[]', vokabel_lektionen jsonb default '[]', punkte int);
 create table public.vokabeln(id bigint generated always as identity primary key, begriff text, bedeutung text, sprache text, level int default 0, next date);
 create table public.hausaufgaben(id uuid primary key default gen_random_uuid(), aufgabe text, klausur_id uuid);
-create table public.lernlog(id bigint generated always as identity primary key, datum date, art text, anzahl int, minuten int, ref text);
+create table public.lernlog(id uuid primary key default gen_random_uuid(), datum date, art text, anzahl int, minuten int, ref text);
 create table public.einstellungen(key text primary key, value jsonb);
 insert into public.klausuren(fach, thema, datum) values ('Englisch','Short Story Writing','2026-10-10');
 insert into public.vokabeln(begriff,bedeutung,sprache,level,next) values ('bonjour','guten Tag','Unité 1',3,'2026-10-05'),('la gare','der Bahnhof','Unité 1',0,null);

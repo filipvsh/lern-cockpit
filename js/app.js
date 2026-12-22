@@ -135,7 +135,7 @@ function klVorbei(k) {
 function dashHeute() {
   return kmExams().filter(k => daysUntil(k.datum) === 0).map(k => { const c = kursZu(k), fehlt = mitListe(k).filter(x => !x.done).length;
     if (klVorbei(k)) return '<div class="card dsh-now heute"><div class="dsh-l">Heute</div><h2>' + esc(k.fach) + '-Klausur</h2><p class="t-sub">Hast du sie geschrieben? Dann hak sie hier ab. Danach zeigt die Startseite wieder deinen normalen Plan.</p><button class="btn primary lg wide" data-klfertig="' + esc(k.id) + '">✓ Klausur geschrieben</button></div>';
-    return '<div class="card dsh-now heute"><div class="dsh-l">Heute</div><h2>' + esc(k.fach) + '-Klausur</h2><p class="t-sub">' + (klZeit(k) ? esc(klZeit(k)) + '. ' : '') + 'Lies vorher nur noch einmal kurz drüber und fang nichts Neues an.</p><div class="dsh-ka">' +
+    return '<div class="card dsh-now heute"><div class="dsh-l">Heute</div><h2>' + esc(k.fach) + '-Klausur</h2><p class="t-sub">' + (klZeit(k) ? esc(klZeit(k)) + '. ' : '') + 'Lies vorher nur noch einmal kurz drüber und fang nichts Neues an.' + (klSlot(k) ? '' : ' Schon geschrieben? Dann hak sie hier ab.') + '</p><div class="dsh-ka">' +
       (c && (c.sheet || []).length ? '<a class="btn lg" href="#/kurs/' + c.id + '?k=merkblatt">📋 Merkblatt</a>' : '') + '<button class="btn lg" data-pack="' + esc(k.id) + '">🎒 Tasche' + (fehlt ? '' : ' ✓') + '</button></div><button class="btn primary lg wide" data-klfertig="' + esc(k.id) + '">✓ Klausur geschrieben</button></div>'; }).join("");
 }
 /** Angefangene Übung, die schon länger liegt: eine Zeile statt der großen Karte, damit sie den Plan nicht verdeckt */
@@ -159,7 +159,7 @@ function dashPlan(items, open, done) {
   const it = open[0], idx = items.indexOf(it);
   const rest = open.slice(1, 4).map(x => '<button class="dsh-next" data-plan="' + items.indexOf(x) + '"><span class="dsh-dot"></span><span class="dsh-nt">' + esc(x.title) + '</span><span class="t-sub">' + x.minutes + ' Min.</span></button>').join("");
   // Merkblatt und Kurs-Tag hakt Filip selbst ab, „Festlegen“ darf warten
-  const neben = it.kind === "sheet" || it.kind === "kurs" ? '<button class="btn plain sm" data-planok="' + esc(it.key) + '">✓ Schon erledigt</button>' : it.kind === "setup" ? '<button class="btn plain sm" data-planspaeter="' + esc(it.key) + '">Weiß ich noch nicht, in 3 Tagen wieder fragen</button>' : '';
+  const neben = it.kind === "sheet" || it.kind === "kurs" ? '<button class="btn plain sm" data-planok="' + esc(it.key) + '">✓ Schon erledigt</button>' : it.kind === "setup" && daysUntil(klById(it.exam_id).datum) > 3 ? '<button class="btn plain sm" data-planspaeter="' + esc(it.key) + '">Weiß ich noch nicht, in 3 Tagen wieder fragen</button>' : '';
   const tr = it.kind === "training" ? trainingOf(klById(it.exam_id)) : null, warum = it.exam_id != null && it.reasons && it.reasons[0] && it.kind === "training" ? '<p class="dsh-warum">' + esc(it.reasons[0]) + '</p>' : '';
   return '<div class="card dsh-now"><div class="dsh-l">Jetzt dran</div><h2>' + esc(it.title) + '</h2><p class="t-sub">' + esc(it.sub || "") + ' · ca. ' + Math.max(1, it.minutes - (it.doneMin || 0)) + ' Min.</p>' + warum +
     '<button class="btn primary lg wide" data-plan="' + idx + '">' + (PLAN_KNOPF[it.kind] ? '' : ICO.play) + (PLAN_KNOPF[it.kind] || 'Starten') + '</button>' + (neben ? '<div class="dsh-neben">' + neben + '</div>' : '') + (tr ? trZeitwahl(tr, "Oder nach Zeit:") : '') + (rest ? '<div class="dsh-rest"><div class="dsh-l2">Danach</div>' + rest + '</div>' : '') + steps + '</div>';
@@ -174,7 +174,7 @@ function dashGrades() {
 /** Termin steht, aber noch keine Checkliste → Foto oder eintippen */
 function dashChecks() {
   if (typeof klCheck !== "function") return '';
-  const ks = kmExams().filter(k => !klCheck(k.id) && daysUntil(k.datum) <= 35 && !(typeof kursPasst === "function" && kursPasst(k))); if (!ks.length) return '';
+  const ks = kmExams().filter(k => !klCheck(k.id) && daysUntil(k.datum) > 0 && daysUntil(k.datum) <= 35 && !(typeof kursPasst === "function" && kursPasst(k))); if (!ks.length) return '';
   return '<div class="card dsh-checks"><div class="dsh-l">📋 Checkliste fehlt</div><p class="t-sub" style="margin:2px 0 8px">Foto vom Themenzettel oder Punkte eintippen – Claude baut Erklärungen und Übungen.</p>' + ks.slice(0, 4).map(k => '<a class="dsh-gr" href="#/klausur/' + esc(k.id) + '?tab=checkliste"><span class="dot" style="background:' + fcol(k.fach) + '"></span><span class="dsh-et"><b>' + esc(k.fach) + '</b><span class="t-sub">Klausur in ' + plural(daysUntil(k.datum), "Tag", "Tagen") + '</span></span><span class="chev">' + ICO.chev + '</span></a>').join("") + '</div>';
 }
 /** 2 · Klausuren: Tippen öffnet die Klausur-Seite */
@@ -216,7 +216,7 @@ function bindDashboard() {
   klick("[data-planok]", b => { planSetzen(b.dataset.planok, "fertig"); route(); });
   klick("[data-planspaeter]", b => { planSetzen(b.dataset.planspaeter, "spaeter", addDays(todayISO(), 3)); route(); toast("Okay, in 3 Tagen steht es wieder hier."); });
   klick("[data-pack]", b => packModal(klById(b.dataset.pack)));
-  klick("[data-klfertig]", async b => { const k = klById(b.dataset.klfertig); if (!k) return; await markKlDone(k); route(); toast("✓ " + k.fach + "-Klausur geschrieben. Gut gemacht, jetzt ist Pause!"); });
+  klick("[data-klfertig]", async b => { const k = klById(b.dataset.klfertig); if (!k || !klVorbei(k) && !klFrage(k)) return; await markKlDone(k); route(); toast("✓ " + k.fach + "-Klausur geschrieben. Gut gemacht, jetzt ist Pause!"); });
   klick("[data-tsweg]", async () => { await tsFinish("abandoned", true); TS = null; UI = {}; tsSave(); route(); });
 }
 /** Tasche packen: Liste zum Abhaken. Der Stand steht bei der Klausur (klausuren.mitnehmen) */
@@ -653,7 +653,7 @@ async function init(silent) {
   try {
     let version = 0;
     try { version = await Api.rpc("lern_engine_version"); }
-    catch (e) { if (e.network || e.retryable) throw e; version = 0; }
+    catch (e) { if (e.network || e.retryable || Api.isOpen) throw e; version = 0; }   // Das Gerät war schon verbunden: Dann fehlt nichts, der Server ist nur gestört
     STATE.engine = version >= 3 ? "ready" : "missing"; STATE.engineVersion = version;
     if (STATE.offline) { STATE.offline = false; if (document.querySelector("#view .notice")) route({ still: true }); }   // Der Server antwortet wieder: „… Änderungen werden synchronisiert“ statt „Offline“
     // Ab Version 5 (Migration 005) gibt es keine Anmeldung mehr: alle Zugriffe laufen ohne Konto

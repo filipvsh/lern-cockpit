@@ -154,7 +154,9 @@ async function spRunde() {
     try {
       const r = ((await Api.get("einstellungen", "select=value,updated&key=eq." + encodeURIComponent(name))) || [])[0] || {}, um = Date.parse(r.updated) || 0, stand = r.updated || "";
       let o = spLesen();
-      if (spDochDa(o, name, r.value, r.updated)) spSchreiben(o);   // beim letzten Versuch doch angekommen, nur die Antwort ging verloren
+      if (spDochDa(o, name, r.value, r.updated)) {   // beim letzten Versuch doch angekommen, nur die Antwort ging verloren
+        spSchreiben(o); if (o.o[name]) STATE.settings[name] = spAngleichen(STATE.settings[name], spKopie(o.o[name].w));   // gleich übernehmen: Scheitert das Speichern unten, löscht der nächste Haken sonst, was ein anderes Gerät ergänzt hat
+      }
       p = o.o[name];
       if (p) {
         const jetzt = new Date(), neu = spMische(name, p, r.value, um), l = { n: p.n, w: p.w, neu: neu === undefined ? p.w : neu, um };

@@ -483,6 +483,18 @@ test("Syntax: jede Datei in js/ und sw.js lässt sich parsen", () => {
   for (const f of fs.readdirSync(dir).filter(x => x.endsWith(".js")).map(x => path.join(dir, x)).concat([path.join(__dirname, "../sw.js")]))
     assert.doesNotThrow(() => new vm.Script(fs.readFileSync(f, "utf8"), { filename: f }), f);
 });
+test("Antworten: Alle angezeigten Lösungen auf einmal getippt gelten, eine falsche dabei nicht", () => {
+  const ok = (a, l, s) => E.checkAnswer(a, E.answerVariants(l), s).verdict;
+  assert.equal(ok("der Künstler / die Künstlerin", "der Künstler / die Künstlerin", "de"), "correct"); assert.equal(ok("die Künstlerin/der Künstler", "der Künstler / die Künstlerin", "de"), "correct");
+  assert.equal(ok("gut, also", "gut, also", "de"), "correct"); assert.equal(ok("gelingen; schaffen", "gelingen, schaffen; erfolgreich sein", "de"), "correct");
+  assert.notEqual(ok("der Künstler / das Bild", "der Künstler / die Künstlerin", "de"), "correct"); assert.notEqual(ok("gut, aber", "gut, also", "de"), "correct"); assert.notEqual(ok("/", "gut, also", "de"), "correct"); assert.notEqual(ok("4/3", "3/4", "de"), "correct");
+});
+test("sw.js: Jede Datei der Liste gibt es, und jede Datei aus index.html steht in der Liste", () => {   // fehlt eine, wird das Update nie fertig
+  const fs = require("fs"), path = require("path"), da = f => path.join(__dirname, "..", f);
+  const liste = JSON.parse(/const SHELL=(\[.*?\])/.exec(fs.readFileSync(da("sw.js"), "utf8"))[1]), html = fs.readFileSync(da("index.html"), "utf8");
+  liste.forEach(f => assert.ok(f === "./" || fs.existsSync(da(f)), f + " fehlt")); assert.equal(new Set(liste).size, liste.length, "nichts doppelt");
+  [...html.matchAll(/(?:src|href)="((?:js|css)\/[^"]+)"/g)].forEach(m => assert.ok(liste.includes("./" + m[1]), m[1] + " fehlt in SHELL"));
+});
 test("Version in index.html passt zum Cache-Namen in sw.js", () => {
   const fs = require("fs"), path = require("path");
   const v = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8").match(/const APP_VERSION="(\d+)"/)[1];

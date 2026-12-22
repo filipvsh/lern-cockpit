@@ -88,6 +88,7 @@ function badgesSection() {
     '<div class="mo-goal"><span class="t-sub">Tagesziel</span><div class="seg">' + XP_GOALS.map(([g, l]) => '<button class="' + (xpGoal() === g ? "on" : "") + '" data-xpgoal="' + g + '">' + l + '<small>' + g + ' XP</small></button>').join("") + '</div></div></div>';
 }
 function bindMotivation() {
+  bindLessonCards();   // „Serie retten“, „XP holen“
   document.querySelectorAll("[data-xpgoal]").forEach(b => b.onclick = async () => { await setSetting("xp_ziel", +b.dataset.xpgoal); route(); });
 }
 

@@ -36,7 +36,7 @@ async function loadEngine(frisch) {
     Api.getAll("topics", "select=*&order=sort.asc,created_at.asc"),
     Api.getAll("subtopics", "select=*&order=sort.asc,created_at.asc"),
     Api.getAll("exercises", "select=*&order=created_at.asc"),
-    Api.getAll("learning_events", "select=id,type,result,difficulty,subject,exam_id,topic_id,subtopic_id,exercise_id,vocab_id,session_id,detail,created_at&created_at=gte." + since + "&order=created_at.asc", 2000),
+    Api.getAll("learning_events", "select=id,type,result,difficulty,subject,exam_id,topic_id,subtopic_id,exercise_id,vocab_id,session_id,detail,created_at&created_at=gte." + since + "&order=created_at.asc,id.asc"),
     Api.getAll("training_sessions", "select=id,mode,status,label,subject,exam_id,topic_id,subtopic_id,collection_id,direction,started_at,completed_at,time_limit_s,active_seconds,question_count,correct_count,wrong_count,score&or=(started_at.gte." + since + ",status.in.(active,paused))&order=started_at.asc"),
     Api.get("profiles", "select=*&limit=1").then(r => r && r[0] || null)
   ]);
@@ -66,11 +66,14 @@ async function dbInsert(table, row, conflict) {
   const res = await Api.write("POST", table, conflict ? "on_conflict=" + conflict : null, stripLocal(row));
   return Object.assign({ row }, res);
 }
-async function dbPatch(table, id, patch) {
+/** nur: Bedingung an die Zeile auf dem Server. Passt sie nicht, bleibt dort alles, wie es ist */
+async function dbPatch(table, id, patch, nur) {
   const list = localList(table); const it = list && list.find(x => x.id === id); if (it) Object.assign(it, patch);
   bump();
-  return Api.write("PATCH", table, "id=eq." + encodeURIComponent(id), stripLocal(patch));
+  return Api.write("PATCH", table, "id=eq." + encodeURIComponent(id) + (nur ? "&" + nur : ""), stripLocal(patch));
 }
+/** Lernstand einer Karte: Hat ein anderes Gerät das Wort inzwischen später geübt, bleibt dessen Stand stehen (dieser kommt vielleicht erst Tage später raus) */
+const dbStand = (id, stand) => dbPatch("vokabeln", id, stand, "or=(last_reviewed_at.is.null,last_reviewed_at.lte." + stand.last_reviewed_at + ")");
 async function dbDelete(table, id) {
   const list = localList(table); if (list) { const i = list.findIndex(x => x.id === id); if (i >= 0) list.splice(i, 1); }
   bump();
@@ -430,15 +433,15 @@ function examMissionItems(k) {
 }
 function missionOhneKurs(k, base) {
   const today = roadmapOf(k).filter(s => s.day === 0).map(s => s.kind);
-  const mock = mockInfo(k); const out = [];
+  const mock = mockInfo(k), themen = subsOfExam(k.id).length > 0; const out = [];
   if (today.includes("setup")) out.push(base("setup", 5, "Festlegen, was in " + k.fach + " drankommt", "Themen aus Heft und Unterricht ankreuzen", ["Ohne Themenliste weiß die App nicht, was du üben sollst"], false));
-  if (today.includes("mock") || (mock && mock.daysAgo === 0)) out.push(base("mock", mockMinutes(k), "Probeklausur " + k.fach, mockMinutes(k) + " Min. wie echt, ohne Hilfen", ["Zeigt die Lücken, solange noch Zeit ist (" + Engine.MOCK_DAYS_BEFORE + " Tage vorher)"], !!(mock && mock.daysAgo === 0)));
+  if ((themen && today.includes("mock")) || (mock && mock.daysAgo === 0)) out.push(base("mock", mockMinutes(k), "Probeklausur " + k.fach, mockMinutes(k) + " Min. wie echt, ohne Hilfen", ["Zeigt die Lücken, solange noch Zeit ist (" + Engine.MOCK_DAYS_BEFORE + " Tage vorher)"], !!(mock && mock.daysAgo === 0)));
   const rv = reviewSessions(k, mock);
   if (today.includes("review") || rv.some(s => sameDay(s.started_at))) {
     const w = weakestSubs(k, 1)[0];
     out.push(Object.assign(base("review", 15, "Probeklausur nacharbeiten" + (w ? ": " + w.title : ""), "dein schwächster Bereich", ["Fehler direkt nach der Probeklausur schließen"], rv.some(s => sameDay(s.started_at))), { subtopic_id: w ? w.id : null }));
   }
-  if (today.includes("final")) {
+  if (themen && today.includes("final")) {
     const min = minutesTodayFor(s => String(s.exam_id) === String(k.id));
     const w = weakestSubs(k, 2);
     out.push(Object.assign(base("final", 20, "Letzte Wiederholung " + k.fach, w.length ? w.map(s => s.title).join(" · ") : "die zwei schwächsten Themen", ["Am Vortag nur festigen, nichts Neues – dann früh schlafen"], min >= 15), { subtopic_id: w[0] ? w[0].id : null, doneMin: min }));

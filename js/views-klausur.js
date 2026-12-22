@@ -53,10 +53,11 @@ function bindKlausur() {
   const lk = q("km_link"); if (lk) lk.onclick = () => kmLinkModal(k);
   const ed = q("km_edit"); if (ed) ed.onclick = () => editKLModal(k);
   if (kmTab(k) === "start" && !kmBuchCourse(k)) bindKmCheckliste(k);
-  const wr = q("km_written"); if (wr) wr.onclick = async () => { if (!confirm(k.fach + "-Klausur abhaken? Sie verschwindet aus deinen Klausuren – bis du die Note einträgst, erinnert dich die Startseite daran.")) return; await markKlDone(k); toast("✓ " + k.fach + "-Klausur geschrieben – gut gemacht!"); location.hash = "#/klausur/" + k.id; route(); };
+  const wr = q("km_written"); if (wr) wr.onclick = async () => { if (!klFrage(k)) return; await markKlDone(k); toast("✓ " + k.fach + "-Klausur geschrieben – gut gemacht!"); location.hash = "#/klausur/" + k.id; route(); };
   bindGrammarGames("exam:" + k.id); bindVideos();
   document.querySelectorAll("[data-game]").forEach(b => b.onclick = () => startGame(b.dataset.game, "exam:" + k.id));
 }
+const klFrage = k => confirm(k.fach + "-Klausur abhaken? Sie verschwindet aus deinen Klausuren – bis du die Note einträgst, erinnert dich die Startseite daran.");
 /** Klausur als geschrieben markieren (Datum muss nicht vorbei sein) */
 async function markKlDone(k) { const all = Object.assign({}, setting("kl_geschrieben", {}) || {}); all[k.id] = todayISO(); await setSetting("kl_geschrieben", all); }
 function kmAction(k, what) {

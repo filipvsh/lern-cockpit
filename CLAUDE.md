@@ -79,7 +79,7 @@ termKey(), examKeys, blitzKeys, testsKey, crSheet …). Klausur-Kacheln, Empfehl
 
 - Neue js-Datei: in `index.html` (Reihenfolge beachten) **und** in `sw.js` SHELL eintragen.
 - `APP_VERSION` in index.html == `CACHE="lc-vN"` in sw.js (Test prüft das) – bei jedem Update erhöhen.
-  `sw.js` holt Dateien immer mit Rückfrage beim Server (`cache: "reload"`/`"no-cache"`). Nicht entfernen: GitHub Pages lässt den Browser sonst 10 Minuten lang alte js-Dateien zur neuen Seite mischen.
+  `sw.js` holt Dateien immer mit Rückfrage beim Server (`cache: "no-store"`/`"no-cache"`). Nicht entfernen: GitHub Pages lässt den Browser sonst 10 Minuten lang alte js-Dateien zur neuen Seite mischen.
 - Neue Route: `V.<name>` + Bind-Funktion in der `bindPage`-Map in app.js, ggf. `OWN_HEADER`.
   Router kennt nur eine Unterebene (`ROUTE.sub`), mehr über `ROUTE.query`.
 - Einstellungen über `setting()`/`setSetting()` (Tabelle einstellungen) – keine neuen Tabellen anlegen;

@@ -99,8 +99,10 @@ export class MockBackend {
     if (!this.db[table] || (!this.engine && NEW_TABLES.includes(table))) return json(404, { code: "PGRST205", message: "Could not find the table" });
     if (NEW_TABLES.includes(table) && !me) return json(401, { code: "42501", message: "permission denied" });
     let rows = this.db[table];
-    const filters = [...u.searchParams.entries()].filter(([k]) => !["select", "order", "limit", "on_conflict", "or"].includes(k));
-    const match = r => filters.every(([k, v]) => {
+    const filters = [...u.searchParams.entries()].filter(([k]) => !["select", "order", "limit", "offset", "on_conflict", "or"].includes(k));
+    const oder = ((u.searchParams.get("or") || "").slice(1, -1).match(/[^,()]+(?:\([^)]*\))?/g) || []).map(t => [t.slice(0, t.indexOf(".")), t.slice(t.indexOf(".") + 1)]);
+    const match = r => filters.every(f => passt(r, f)) && (!oder.length || oder.some(f => passt(r, f)));
+    const passt = (r, [k, v]) => {
       const [op, ...rest] = v.split("."); const arg = rest.join(".");
       const val = r[k];
       if (op === "eq") return String(val) === decodeURIComponent(arg);
@@ -109,11 +111,11 @@ export class MockBackend {
       if (op === "lte") return val != null && String(val) <= arg;
       if (op === "is") return arg === "null" ? val == null : true;
       return true;
-    });
+    };
     if (method === "GET") {
       let out = rows.filter(match);
       const range = req.headers()["range"]; if (range) { const [a, b] = range.split("-").map(Number); out = out.slice(a, b + 1); }
-      const lim = u.searchParams.get("limit"); if (lim) out = out.slice(0, +lim);
+      const ab = +u.searchParams.get("offset") || 0, lim = Math.min(+u.searchParams.get("limit") || 1000, 1000); out = out.slice(ab, ab + lim);   // wie der echte Server: nie mehr als 1000 Zeilen auf einmal
       return json(200, out);
     }
     if (method === "POST") {

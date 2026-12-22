@@ -32,7 +32,8 @@ function tsSync() {
   if (!TS) return;
   const local = ES.sessions.find(s => s.id === TS.id); const row = tsRow();
   if (local) Object.assign(local, row);
-  dbPatch("training_sessions", TS.id, row).catch(e => console.warn("Session-Sync", e));
+  // Nur „fertig“ gilt immer. Zwischenstand und Abbruch ändern nur, was noch läuft: Sonst verdirbt ein altes Gerät, was ein anderes schon fertig hat
+  dbPatch("training_sessions", TS.id, row, TS.status === "completed" ? "" : "status=in.(active,paused)").catch(e => console.warn("Session-Sync", e));
 }
 let lastSync = 0;
 function tsSyncThrottled() { if (Date.now() - lastSync > 8000) { lastSync = Date.now(); tsSync(); } }
@@ -296,7 +297,7 @@ function applyVocabResult(card, verdict, given, item) {
   const prev = {}; SRS_FIELDS.forEach(k => prev[k] = card[k]);
   const fresh = Engine.isNew(card);
   const patch = srsFor(card, verdict, item.retry);
-  dbPatch("vokabeln", card.id, Object.assign({}, patch, { level: Math.min(5, patch.reps), next: patch.next_review_at.slice(0, 10) }));
+  dbStand(card.id, Object.assign({}, patch, { level: Math.min(5, patch.reps), next: patch.next_review_at.slice(0, 10) }));
   if (item.retry) return { prev, eventId: null };   // Wiederholung in der Runde: Gedächtnis ja, Statistik nein
   const col = colById(card.collection_id);
   const ev = logEvent({ type: verdict === "wrong" ? "vocabulary_wrong" : "vocabulary_correct", result: verdict === "correct" ? 1 : verdict === "almost" ? 0.75 : 0, vocab_id: card.id, session_id: TS.id,
@@ -403,7 +404,7 @@ function renderStudy(item) {
 /** „Kann ich schon“: direkt in die Langzeit-Stufe, nächste Kontrolle in KNOWN_DAYS Tagen */
 function markCardKnown(card) {
   const p = Engine.markKnown(card, Date.now());
-  return dbPatch("vokabeln", card.id, Object.assign({}, p, { level: 5, next: p.next_review_at.slice(0, 10) }));
+  return dbStand(card.id, Object.assign({}, p, { level: 5, next: p.next_review_at.slice(0, 10) }));
 }
 /* Vokabel – Abruf aus dem Kopf (Freitext) */
 function renderVocab(item) {
@@ -429,10 +430,10 @@ function renderVocab(item) {
     setTimeout(() => inp.focus(), 30);
     let auto = null;
     inp.oninput = () => {
-      UI.given = inp.value;
+      UI.given = inp.value; clearTimeout(auto);   // es wird noch getippt
       // Auto-Erkennung: sobald das Wort genau stimmt, gleich prüfen und weiter
       if (setting("auto_weiter", true) !== false && inp.value.trim() && Engine.checkAnswer(inp.value, s.answers, s.lang).verdict === "correct" && !Engine.checkAnswer(inp.value, s.answers, s.lang).note) {
-        clearTimeout(auto); auto = setTimeout(() => { if (UI.phase === "feedback" || document.getElementById("va") !== inp) return; check(inp.value); if (TS && TS.feedback && UI.check.verdict === "correct") setTimeout(() => { if (UI.phase === "feedback" && document.getElementById("va_next")) nextItem(); }, 650); }, 250);
+        auto = setTimeout(() => { if (UI.phase === "feedback" || document.getElementById("va") !== inp) return; check(inp.value); if (TS && TS.feedback && UI.check.verdict === "correct") setTimeout(() => { if (UI.phase === "feedback" && document.getElementById("va_next")) nextItem(); }, 650); }, 250);
       }
     };
     const check = given => {
@@ -461,7 +462,8 @@ function renderVocab(item) {
       if (UI.undo) {
         const patch = srsFor(Object.assign({}, card, UI.undo.prev), "correct", item.retry);
         const alts = item.direction !== "reverse" && alt && !card.alternatives.includes(alt) ? card.alternatives.concat([alt]) : card.alternatives;
-        dbPatch("vokabeln", card.id, Object.assign({}, patch, { level: Math.min(5, patch.reps), next: patch.next_review_at.slice(0, 10), alternatives: alts }));
+        dbStand(card.id, Object.assign({}, patch, { level: Math.min(5, patch.reps), next: patch.next_review_at.slice(0, 10) }));
+        dbPatch("vokabeln", card.id, { alternatives: alts });   // eigener Auftrag: gilt auch, wenn ein anderes Gerät das Wort später geübt hat
         if (UI.undo.eventId) dbPatch("learning_events", UI.undo.eventId, { type: "vocabulary_correct", result: 1, detail: { given: alt, override: true, direction: item.direction } });
       }
       tsSave(); toast("Als richtig gewertet" + (item.direction !== "reverse" && UI.given ? " · Antwort als Alternative gespeichert" : "")); nextItem();

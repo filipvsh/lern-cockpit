@@ -188,9 +188,19 @@ mit genau einer Sammlung in `vokabel_lektionen`. Keine zusätzliche Migration.
 
 - **Schreibreihenfolge.** Alle Schreibvorgänge laufen in einer Kette. Ein PATCH
   kann deshalb nie vor seinem INSERT ankommen.
-- **Offline-Puffer.** Fehlgeschlagene Schreibvorgänge (Netz/5xx) kommen in
-  einen Puffer und werden nachgereicht. Neue Zeilen haben vom Client erzeugte
-  IDs, sodass Wiederholungen keine Duplikate erzeugen. Der Puffer wird nie unter
+- **Offline-Puffer.** Fehlgeschlagene Schreibvorgänge (Netz, 5xx, 402, 408,
+  429) kommen in einen Puffer und werden nachgereicht. Neue Zeilen haben vom
+  Client erzeugte IDs, sodass Wiederholungen keine Duplikate erzeugen. Auch was
+  gerade unterwegs ist, steht auf dem Gerät (`lc_unterwegs`), bis der Server
+  geantwortet hat: Wird die App vorher geschlossen, geht es beim nächsten Öffnen
+  raus. Ausgenommen sind Änderungen, die schon vor mehr als zehn Minuten
+  abgeschickt waren, und Zwischenstände laufender Übungen. Sonst überschrieben
+  sie, was ein anderes Gerät inzwischen gespeichert hat. Aus demselben Grund
+  prüft der Server zwei Dinge: Zwischenstand und Abbruch ändern nur Übungen, die
+  noch laufen, und ein Vokabelstand ersetzt keinen, der später geübt wurde
+  (`dbStand`). Von einer laufenden
+  Übung bleibt nur der neueste Stand im Puffer, sonst ist der Speicher nach zehn
+  Minuten ohne Netz voll. Der Puffer wird nie unter
   einem anderen Konto gesendet.
 - **Einstellungen** (`js/speichern.js`). Lernstand, Merkliste, Fehlerheft und
   Checklisten sind je eine Zeile in `einstellungen`. Eine Änderung gilt sofort
@@ -216,7 +226,10 @@ mit genau einer Sammlung in `vokabel_lektionen`. Keine zusätzliche Migration.
   statt einer leeren Seite.
 - **Updates.** GitHub Pages erlaubt dem Browser, Dateien 10 Minuten lang ohne
   Rückfrage weiterzuverwenden. Der Service Worker fragt deshalb bei jeder Datei
-  nach, sonst träfe die neue `index.html` auf alte js-Dateien.
+  nach, sonst träfe die neue `index.html` auf alte js-Dateien. Eine neue Version
+  wird ganz oder gar nicht übernommen: Kommt beim Installieren eine Datei nicht
+  an, bleibt die alte vollständig liegen, und der Browser versucht es später noch
+  einmal. Darum muss es jede Datei aus der Liste in `sw.js` geben (Test prüft das).
 - **KI-Ausfälle.**
   - KI-Eingaben werden als Entwurf gespeichert, bevor die Anfrage rausgeht.
     Erst dann sagt die Fehlermeldung „Deine Eingabe ist gespeichert“.

@@ -1339,6 +1339,10 @@ await scenario("Klausur geschrieben: Knopf im Klausur-Modus, Note eintragen, ver
   assert.equal(b.db.klausuren.find(k => k.id === MK1).datum, day(0), "Datum unverändert, nichts gelöscht");
   await go(page, "#/dashboard"); await page.waitForSelector(".dsh"); assert.equal(await page.$(`.dsh-ex[href="#/klausur/${MK1}"]`), null, "nicht mehr in der Übersicht");
   await go(page, "#/mathe"); await page.waitForSelector(".ck-done"); assert.ok(await page.$(".ck-row"), "Checkliste bleibt"); await shot(page, "kg-03-checkliste");
+  // Vertippt: Die Note lässt sich auf derselben Seite ändern, in der Klausur und in den Noten
+  for (const p of [8, 9]) { await go(page, "#/klausur/" + MK1); await page.click("#rb_note"); await page.click(`.modal [data-pt="${p}"]`); await page.click("#pt_save"); await page.waitForFunction(p => klById("11111111-aaaa-4aaa-8aaa-0000000000m9").punkte === p && STATE.noten.some(n => n.punkte === p), p); }
+  assert.deepEqual([b.db.klausuren.find(k => k.id === MK1).punkte, b.db.noten.filter(n => n.klausur_id === MK1).map(n => n.punkte)], [9, [9]], "eine Note, überall 9");
+  await go(page, "#/klausur/" + MK1); await page.click('a[href="#/lernplan/' + MK1 + '"]'); await page.waitForSelector("#kd_result");
   await ctx.close();
 });
 
@@ -1665,6 +1669,10 @@ await scenario("Klausurtag: Karte mit Uhrzeit, Tasche packen, Merkblatt, danach 
   assert.equal(await page.$$eval('[data-pk][aria-checked="true"]', x => x.length), n); await page.click("#pk_ok"); await page.waitForSelector(".modal", { state: "detached" });
   await page.waitForFunction(() => document.querySelector("[data-pack]").textContent.includes("✓")); await page.waitForTimeout(300);
   assert.ok(b.db.klausuren.find(k => k.id === TK).mitnehmen.every(x => x.done), "Packliste gespeichert");
+  // Vor dem Ende fragt der Knopf nach: Ein versehentlicher Tipp hakt nichts ab
+  await page.evaluate(() => { window.confirm = t => { window.gefragt = t; return false; }; }); await page.click("[data-klfertig]"); await page.waitForTimeout(200);
+  assert.ok(await page.evaluate(() => /abhaken\?/.test(window.gefragt || "")), "Rückfrage"); assert.ok(await page.$(".dsh-now.heute [data-pack]"), "alles noch da"); assert.ok(!einst(b, "kl_geschrieben"), "nichts gespeichert");
+  await page.evaluate(() => { window.confirm = () => { throw new Error("nach der Klausur keine Rückfrage"); }; });
   // Nach der letzten Klausurstunde: nur noch abhaken, kein „Lies vorher …“
   await page.clock.setFixedTime(new Date("2027-03-12T14:00:00")); await page.evaluate(() => route()); await page.waitForTimeout(200);
   const nachher = await page.textContent(".dsh-now.heute"); assert.ok(/Hast du sie geschrieben/.test(nachher) && !/Lies vorher/.test(nachher), nachher); assert.ok(!(await page.$(".dsh-now.heute [data-pack]")), "Tasche nicht mehr nötig");
@@ -1680,6 +1688,15 @@ await scenario("Vorabend: Merkblatt gelesen und Tasche stehen im Plan, „Späte
   await go(page, "#/kurs/beispiel-bio?k=merkblatt"); await page.click("#ku_gelesen"); await page.waitForSelector(".dsh"); assert.ok((await plan()).includes("sheet✓"), "gelesen zählt im Plan");
   await page.evaluate(() => { planSetzen("training:" + "11111111-aaaa-4aaa-8aaa-0000000000b1", "spaeter", addDays(todayISO(), 3)); route(); }); assert.ok(!(await plan()).some(x => x.startsWith("training")), "zurückgestellt");
   await ctx.close();
+});
+
+await scenario("„Weiß ich noch nicht“ lässt die Themen-Frage nur ruhen, wenn sie vor der Klausur wiederkommt; „Serie retten“ startet eine Lektion", async () => {
+  const b = new MockBackend(); b.db.klausuren = [{ id: "11111111-aaaa-4aaa-8aaa-0000000000f1", fach: "Französisch", thema: "", datum: "2027-03-12", nr: 2, themen: [], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: [], topics_migrated: true }];
+  const { ctx, page } = await open(b, { viewport: { width: 390, height: 800 }, now: "2027-03-10T16:00:00" }); await login(page);
+  assert.match(await page.textContent(".dsh-now"), /Festlegen, was in Französisch drankommt/); assert.ok(!(await page.$("[data-planspaeter]")), "zwei Tage vorher nicht mehr wegzulegen");
+  await page.evaluate(() => { klById("11111111-aaaa-4aaa-8aaa-0000000000f1").datum = "2027-03-20"; route(); }); await page.waitForSelector("[data-planspaeter]"); await page.click("[data-planspaeter]"); await page.waitForTimeout(200);
+  assert.ok(!(await page.evaluate(() => todayPlan().items.map(i => i.kind))).some(k => ["mock", "final"].includes(k)), "ohne Themen keine Probeklausur");
+  await go(page, "#/fortschritt"); await page.click(".mo-go"); await page.waitForFunction(() => typeof LES !== "undefined" && LES && LES.items.length); await ctx.close();
 });
 
 await scenario("Ohne Netz: Haken bleiben auf dem Gerät, übersehen nichts und kommen später nach", async () => {
@@ -1710,6 +1727,117 @@ await scenario("Ohne Netz gelernt: Nach dem Wiederöffnen steht alles da, und be
   assert.equal(Math.min(min, await fertig()), 6, "kein Haken springt zurück"); assert.equal(b.db.hausaufgaben.filter(h => h.done).length, 6); assert.equal(b.db.lernlog.filter(l => l.art === "aufgabe").length, 6, "Lernzeit nur einmal"); await ctx.close();
 });
 
+await scenario("Vier Haken, dann die App sofort zu: Beim nächsten Öffnen sind alle da, die Lernzeit zählt einmal", async () => {
+  const b = new MockBackend(); b.db.lernlog = []; b.db.hausaufgaben = Array.from({ length: 4 }, (_, i) => ({ id: "o" + i, aufgabe: "Aufgabe " + i, fach: "Mathe", faellig: iso(1), dauer: 5, prio: "Mittel", done: false, typ: "hausaufgabe" }));
+  const { ctx, page } = await open(b); await login(page); await page.waitForFunction(() => !SYNCING && STATE.syncedAt); await go(page, "#/aufgaben"); b.langsam = 400;
+  for (let i = 0; i < 4; i++) await page.click('[data-done="o' + i + '"]'); await page.close(); await new Promise(r => setTimeout(r, 600)); b.langsam = 0;
+  const neu = await ctx.newPage(); await neu.route("**/*", r => b.handle(r)); await neu.goto(APP + "#/aufgaben"); await neu.waitForFunction(() => STATE.loaded && !SYNCING && STATE.syncedAt && !Api.pending);
+  assert.equal(await neu.evaluate(() => STATE.hw.filter(h => h.done).length), 4, "auf dem Bildschirm"); assert.equal(b.db.hausaufgaben.filter(h => h.done).length, 4, "auf dem Server");
+  assert.equal(b.db.lernlog.filter(l => l.art === "aufgabe").length, 4, "jede Lernzeit genau einmal"); assert.equal(await neu.evaluate(() => localStorage.getItem("lc_unterwegs")), null, "nichts mehr unterwegs"); await ctx.close();
+});
+
+await scenario("App mitten im Speichern weggewischt, am anderen Gerät weitergemacht: Beim Wiederöffnen gilt der neuere Stand", async () => {
+  const b = new MockBackend(); b.db.hausaufgaben = ["o0", "o1"].map(id => ({ id, aufgabe: "Aufgabe " + id, fach: "Mathe", faellig: iso(1), dauer: 5, prio: "Mittel", done: false, typ: "hausaufgabe" }));
+  const { ctx, page } = await open(b); await login(page); await page.waitForFunction(() => !SYNCING && STATE.syncedAt);
+  const zu = async p => { await p.close(); await new Promise(r => setTimeout(r, 1000)); b.langsam = 0; };   // Abgeschicktes kommt trotzdem an
+  const auf = async hash => { const p = await ctx.newPage(); await p.route("**/*", r => b.handle(r)); await p.goto(APP + hash); await p.waitForFunction(() => STATE.loaded && !SYNCING && STATE.syncedAt && !Api.pending); return p; };
+  // Eine Übung läuft, die App wird weggewischt, das andere Gerät macht sie fertig
+  await go(page, "#/vokabeln"); await page.click('[data-vlearn="fr"]'); await page.waitForFunction(() => TS && TS.status === "active" && Api.pending === 0); await page.evaluate(() => Api.idle());
+  const id = await page.evaluate(() => TS.id), zeile = () => b.db.training_sessions.find(s => s.id === id); b.langsam = 700; await page.evaluate(() => { tsSync(); tsSync(); }); await zu(page);
+  assert.equal(zeile().status, "active", "angekommen"); Object.assign(zeile(), { status: "completed", active_seconds: 1500, state: null, completed_at: new Date().toISOString() });
+  const p2 = await auf("#/aufgaben"); assert.deepEqual([zeile().status, zeile().active_seconds], ["completed", 1500], "bleibt fertig"); assert.ok(!(await p2.evaluate(() => tsActive())), "auch hier fertig");
+  // Zwei Haken, App zu. Der erste war abgeschickt, das andere Gerät nimmt ihn zurück; der zweite ging nie raus. Eine Stunde später wieder auf
+  b.langsam = 700; await p2.click('[data-done="o0"]'); await p2.waitForFunction(() => JSON.parse(localStorage.getItem("lc_unterwegs") || "[]").some(x => /eq\.o0/.test(x.path) && x.los));
+  await p2.click('[data-done="o1"]'); await zu(p2); const h = i => b.db.hausaufgaben.find(x => x.id === i);
+  assert.deepEqual([h("o0").done, h("o1").done], [true, false], "nur der erste kam an"); h("o0").done = false;
+  await ctx.addInitScript(() => { const w = JSON.parse(localStorage.getItem("lc_unterwegs") || "[]"); w.forEach(x => { x.ts -= 36e5; if (x.los) x.los -= 36e5; }); if (w.length) localStorage.setItem("lc_unterwegs", JSON.stringify(w)); });
+  await auf("#/aufgaben"); assert.deepEqual([h("o0").done, h("o1").done], [false, true], "zurückgenommen bleibt zurückgenommen, der zweite kommt nach"); await ctx.close();
+});
+
+await scenario("Handy ohne Netz, am iPad weitergelernt: Der ältere Stand vom Handy setzt nichts zurück", async () => {
+  const b = new MockBackend(); const { ctx, page } = await open(b); await login(page); await page.waitForFunction(() => !SYNCING && STATE.syncedAt);
+  await go(page, "#/vokabeln"); await page.click('[data-vlearn="fr"]'); await page.waitForFunction(() => TS && TS.status === "active" && Api.pending === 0); await page.evaluate(() => Api.idle()); b.offline = true;
+  const ids = await page.evaluate(() => { const k = [...new Set(TS.items.map(i => i.vocab_id))].slice(0, 3).map(x => cardById(x)); k.slice(0, 2).forEach(c => applyVocabResult(c, "correct", "x", { kind: "vocab", direction: "forward" })); markCardKnown(k[2]); tsSync(); return [TS.id, ...k.map(c => c.id)]; });
+  await page.evaluate(() => Api.idle()); const v = i => b.db.vokabeln.find(x => x.id === ids[i]), s = b.db.training_sessions.find(x => x.id === ids[0]), n = b.db.learning_events.length;
+  // Am iPad: das erste Wort später noch einmal geübt, die Übung beendet
+  const spaeter = new Date(Date.now() + 6e4).toISOString(); Object.assign(v(1), { reps: 7, last_reviewed_at: spaeter }); Object.assign(s, { status: "completed", correct_count: 9, state: null, completed_at: spaeter });
+  b.offline = false; await page.evaluate(() => Api.flush()); await page.waitForFunction(() => Api.pending === 0);
+  assert.deepEqual([v(1).reps, v(1).last_reviewed_at], [7, spaeter], "der neuere Stand bleibt"); assert.ok(v(2).reps >= 1 && v(2).last_reviewed_at < spaeter, "das zweite Wort kommt an"); assert.equal(v(3).level, 5, "„Kann ich schon“ kommt an");
+  assert.deepEqual([s.status, s.correct_count], ["completed", 9], "die Übung bleibt fertig"); assert.equal(b.db.learning_events.length, n + 2, "beide Antworten zählen");
+  await page.evaluate(() => init(true)); await page.waitForFunction(() => !SYNCING && !tsActive()); await page.evaluate(() => Api.idle()); assert.equal(s.status, "completed");
+  // Am Handy ohne Netz abgebrochen: gilt nur, wenn die Übung nicht schon am iPad fertig wurde
+  for (const fertig of [true, false]) {
+    b.offline = false; await page.evaluate(() => freeStartModal()); await page.waitForSelector("#fk_ref"); await page.waitForFunction(() => tsActive() && Api.pending === 0); await page.evaluate(() => Api.idle()); b.offline = true;
+    const id = await page.evaluate(async () => { const x = TS.id; await tsFinish("abandoned", true); await Api.idle(); return x; }), z = b.db.training_sessions.find(x => x.id === id); assert.equal(z.status, "active");
+    if (fertig) Object.assign(z, { status: "completed", active_seconds: 1500 });
+    b.offline = false; await page.evaluate(() => Api.flush()); await page.waitForFunction(() => Api.pending === 0); assert.equal(z.status, fertig ? "completed" : "abandoned"); if (fertig) assert.equal(z.active_seconds, 1500);
+  }
+  await ctx.close();
+});
+
+await scenario("„Ich hatte recht“ ohne Netz: Die eigene Antwort bleibt, auch wenn das iPad das Wort danach übt", async () => {
+  const b = new MockBackend(); const { ctx, page } = await open(b); await login(page); await page.waitForFunction(() => !SYNCING && STATE.syncedAt);
+  await go(page, "#/vokabeln/" + b.db.vocab_collections.find(c => c.name === "Unité 1").id); await page.click('[data-vdir="forward"]'); await page.click('[data-vstart="vocab"]'); await page.click("#vs_go"); await page.waitForSelector("#va");
+  await page.waitForFunction(() => Api.pending === 0); await page.evaluate(() => Api.idle()); b.offline = true; const id = await page.evaluate(() => TS.items[TS.index].vocab_id), v = b.db.vokabeln.find(x => x.id === id);
+  await page.fill("#va", "meine eigene Antwort"); await page.click("#va_check"); await page.waitForSelector(".fb.bad"); await page.click("#va_override"); await page.waitForTimeout(200); await page.evaluate(() => Api.idle());
+  const spaeter = new Date(Date.now() + 6e4).toISOString(); Object.assign(v, { reps: 7, last_reviewed_at: spaeter });
+  b.offline = false; await page.evaluate(() => Api.flush()); await page.waitForFunction(() => Api.pending === 0);
+  assert.deepEqual([v.reps, v.last_reviewed_at], [7, spaeter], "der neuere Lernstand bleibt"); assert.ok((v.alternatives || []).includes("meine eigene Antwort"), "die eigene Antwort ist da"); await ctx.close();
+});
+
+await scenario("Kaputter Speicher auf dem Gerät: Die App startet trotzdem und speichert", async () => {
+  for (const [puffer, weg] of [["5", "[null]"], ['{"a":1}', "5"], ["[null]", '{"a":1}'], ['"abc"', "kein json"], ["null", '[{"method":"PATCH"}]']]) {
+    const b = new MockBackend(); const { ctx, page } = await open(b); await login(page); await page.waitForFunction(() => !SYNCING && STATE.syncedAt); await page.evaluate(() => Api.idle());
+    await page.evaluate(([p, w]) => { localStorage.setItem("lc_outbox", p); localStorage.setItem("lc_unterwegs", w); }, [puffer, weg]); await page.reload(); await page.waitForFunction(() => STATE.loaded && !SYNCING && STATE.syncedAt);
+    const n = b.db.lernlog.length; await page.evaluate(() => logAdd("aufgabe", 1, 5, "Mathe")); await page.evaluate(() => Api.idle()); await page.waitForFunction(() => Api.pending === 0); assert.equal(b.db.lernlog.length, n + 1, puffer + " / " + weg); await ctx.close();
+  }
+});
+
+await scenario("Freie Lernzeit ohne Netz: Fach und Lernzeit kommen beide an", async () => {
+  const b = new MockBackend(); const { ctx, page } = await open(b); await login(page); await page.waitForFunction(() => !SYNCING && STATE.syncedAt);
+  await page.evaluate(() => freeStartModal()); await page.waitForSelector("#fk_ref"); await page.waitForFunction(() => Api.pending === 0); await page.evaluate(() => Api.idle()); b.offline = true;
+  const id = await page.evaluate(() => TS.id), kl = await page.$eval("#fk_ref", s => [...s.options].map(o => o.value).find(v => v)); await page.evaluate(() => { tsSync(); tsSync(); });
+  await page.selectOption("#fk_ref", kl); await page.evaluate(() => { TS.started_at -= 9e5; }); await page.click("#fk_done"); await page.evaluate(() => Api.idle()); assert.ok(await page.evaluate(() => Api.pending) <= 6, "Puffer bleibt klein");
+  b.offline = false; await page.evaluate(() => Api.flush()); await page.waitForFunction(() => Api.pending === 0); const z = b.db.training_sessions.find(s => s.id === id);
+  assert.equal(z.exam_id, kl, "Klausur"); assert.match(z.label, /^Lernzeit · /); assert.equal(z.status, "completed"); assert.ok(z.active_seconds >= 890, "Lernzeit: " + z.active_seconds); await ctx.close();
+});
+
+await scenario("Lange ohne Netz geübt: Der Puffer bleibt klein, und am Ende zählt der letzte Stand der Übung", async () => {
+  const b = new MockBackend(); const { ctx, page } = await open(b); await login(page); await page.waitForFunction(() => !SYNCING && STATE.syncedAt);
+  await go(page, "#/vokabeln"); await page.click('[data-vlearn="fr"]'); await page.waitForFunction(() => TS && TS.status === "active" && Api.pending === 0); await page.evaluate(() => Api.idle()); b.offline = true;
+  const r = await page.evaluate(async () => { for (let i = 1; i <= 40; i++) { TS.label = "Stand " + i; tsSync(); } await Api.idle(); return { wartet: Api.pending, id: TS.id }; });
+  assert.ok(r.wartet <= 2, "höchstens zwei Einträge für dieselbe Übung: " + r.wartet);
+  b.offline = false; await page.evaluate(() => Api.flush()); await page.waitForFunction(() => Api.pending === 0);
+  assert.equal(b.db.training_sessions.find(s => s.id === r.id).state.label, "Stand 40", "der letzte Stand gilt"); await ctx.close();
+});
+
+await scenario("Mehr als 1000 Lernereignisse: Auch die neuesten sind nach dem Laden da", async () => {
+  const b = new MockBackend(); b.db.learning_events = Array.from({ length: 1010 }, (_, i) => ({ id: "e" + String(i).padStart(4, "0"), type: "vocabulary_correct", result: 1, vocab_id: 1, created_at: new Date(Date.now() - (1010 - i) * 6e4).toISOString() }));
+  const { ctx, page } = await open(b); await login(page); await page.waitForFunction(() => !SYNCING && STATE.syncedAt);
+  const da = await page.evaluate(() => ES.events.map(e => e.id).filter(id => /^e\d{4}$/.test(id))); assert.equal(da.length, 1010, "alle geladen"); assert.ok(da.includes("e1009"), "auch das neueste"); await ctx.close();
+});
+
+await scenario("Server gestört (402): Ohne Netz Gelerntes wartet, bis er wieder antwortet", async () => {
+  const b = new MockBackend(); const { ctx, page } = await open(b); await login(page); await page.waitForFunction(() => !SYNCING && STATE.syncedAt); await go(page, "#/aufgaben");
+  const echt = b.handle.bind(b); let zu = true; b.handle = r => zu && r.request().url().includes("supabase") ? r.fulfill({ status: 402, contentType: "application/json", body: '{"message":"exceed_quota"}' }) : echt(r);
+  await page.click('[data-done="h1"]'); await page.evaluate(() => Api.idle()); assert.ok(await page.evaluate(() => Api.pending) >= 1, "wartet auf dem Gerät");
+  await page.reload(); await page.waitForFunction(() => STATE.loaded && STATE.offline); assert.ok(!/einrichten/.test(await page.textContent("#view")), "keine Einrichtung nötig");
+  zu = false; await page.evaluate(() => Api.flush()); await page.waitForFunction(() => Api.pending === 0); assert.ok(b.db.hausaufgaben.find(h => h.id === "h1").done, "nachgereicht"); await ctx.close();
+});
+
+await scenario("Vokabeln: Wer die Lösung so eintippt, wie sie dasteht, bekommt „Richtig“, auch mit „Automatisch weiter“", async () => {
+  const b = new MockBackend({ autoWeiter: true }); b.db.vokabeln = [{ id: 900, begriff: "l'artiste", bedeutung: "der Künstler / die Künstlerin" }, { id: 901, begriff: "alors", bedeutung: "gut, also" }].map(v => Object.assign({ sprache: "Unité 1", level: 0, next: iso(0) }, v));
+  const { ctx, page } = await open(b); await login(page); await page.waitForFunction(() => !SYNCING && STATE.syncedAt);
+  await page.evaluate(() => { for (const id of [900, 901]) Object.assign(cardById(id), { reps: 2, interval_days: 2, next_review_at: "2026-01-01T00:00:00.000Z" }); startTraining({ mode: "vocab", direction: "forward" }); });
+  for (const n of [1, 2]) {
+    await page.waitForFunction(() => document.getElementById("va") && UI.phase !== "feedback");
+    const [id, s] = await page.evaluate(() => { const it = Engine.current(TS); return [it.vocab_id, cardById(it.vocab_id).bedeutung]; });
+    await page.type("#va", s, { delay: 110 }); await page.waitForFunction(id => ES.events.some(e => e.vocab_id === id), id);
+    assert.equal(await page.evaluate(id => ES.events.find(e => e.vocab_id === id).result, id), 1, n + ". Wort: " + s);
+  }
+  await ctx.close();
+});
+
 await scenario("Langsames Netz: Nach „Kann ich“ und am Ende einer Runde geht es sofort weiter, ein Doppeltipp zählt nur einmal", async () => {
   const b = new MockBackend(); mitTraining(b, "2027-03-12");
   const { ctx, page } = await open(b, { viewport: { width: 390, height: 800 }, now: "2027-03-10T16:00:00" }); await login(page);
@@ -1736,6 +1864,10 @@ await scenario("Vokabeln: Hat sich viel angesammelt, gibt es jeden Tag ein Paket
 
 await scenario("Rechenteile: Fehlerheft je Begriff, Noten nur einmal, Teilaufgaben, Checklisten-Namen, Ferien", async () => {
   const b = new MockBackend(); const { ctx, page } = await open(b, { now: "2026-12-22T18:00:00" }); await login(page);
+  // Steht der Begriff nicht mehr im Kurs, gibt es keinen Knopf, der nichts tut
+  await go(page, "#/fehler"); assert.ok(await page.evaluate(() => { const key = Object.keys(MK.GEN).find(k => FE_SAMMEL.test(k)); if (key) fehlerAdd({ src: "mathe", key, fach: "Testfach", prompt: "Alte Frage", answer: "gibt es nicht mehr", given: "?" }); return !!key; }), "Begriffe sind angemeldet");
+  await go(page, "#/fehler?fach=Testfach"); const heft = await page.textContent("#view"); assert.ok(/Alte Frage/.test(heft) && /keine Übung mehr/.test(heft), heft.slice(0, 400));
+  assert.equal(await page.$("[data-fepractice]"), null, "kein Knopf ohne Wirkung"); await page.click("[data-feok]"); await page.waitForSelector("[data-feok]", { state: "detached" });
   const r = await page.evaluate(() => {
     fehlerAdd({ src: "mathe", key: "x:beg_zelle", fach: "Biologie", prompt: "A?", answer: "Zellkern", given: "?" }); fehlerAdd({ src: "mathe", key: "x:beg_zelle", fach: "Biologie", prompt: "B?", answer: "Vakuole", given: "?" }); fehlerAdd({ src: "mathe", key: "x:beg_zelle", fach: "Biologie", prompt: "B?", answer: "Vakuole", given: "?" });
     const zwei = fehlerAll().map(e => [e.answer, e.n]); fehlerResolve("mathe", "x:beg_zelle", "Vakuole"); const eins = fehlerAll().map(e => e.answer);

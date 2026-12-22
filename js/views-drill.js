@@ -203,10 +203,10 @@ function bindRun() {
   const inp = q("dr_in");
   if (inp) {
     inp.oninput = () => {
-      ui.given = inp.value; const c = q("dr_check"); if (c) c.disabled = !inp.value.trim();
+      ui.given = inp.value; clearTimeout(DRL_AUTO); const c = q("dr_check"); if (c) c.disabled = !inp.value.trim();
       // Auto-Erkennung: genau richtig → prüfen und nach kurzem Grün weiter
       const v = it.fmt === "ending" ? inp.value.trim().replace(/^-/, "") : inp.value;
-      if (setting("auto_weiter", true) !== false && v.trim() && DRILL.check(v, it.answer, it) === "ok") { clearTimeout(DRL_AUTO); DRL_AUTO = setTimeout(() => { if (DRL !== R || R.ui !== ui || ui.checked) return; drillCheck(); if (ui.ok) setTimeout(() => { if (DRL === R && R.ui === ui && ui.checked) drillNext(); }, 650); }, 250); }
+      if (setting("auto_weiter", true) !== false && v.trim() && DRILL.check(v, it.answer, it) === "ok") { DRL_AUTO = setTimeout(() => { if (DRL !== R || R.ui !== ui || ui.checked) return; drillCheck(); if (ui.ok) setTimeout(() => { if (DRL === R && R.ui === ui && ui.checked) drillNext(); }, 650); }, 250); }
     };
     inp.onkeydown = e => { if (e.key === "Enter" && inp.value.trim()) { e.preventDefault(); drillCheck(); } };
     if (!ui.checked) setTimeout(() => inp.focus(), 30);
