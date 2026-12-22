@@ -239,6 +239,6 @@ function saveSketch(canvas, doc) {
     '<button class="btn" id="sv_c">Abbrechen</button><button class="btn primary" id="sv_s">Speichern</button>', () => {
       document.getElementById("sv_c").onclick = closeModal;
       document.getElementById("sv_s").onclick = () => { const t = val("sv_t") || "Zeichenblatt " + new Date().toLocaleDateString("de-DE"); const f = val("sv_f"); document.getElementById("sv_s").classList.add("loading"); finish(t, f === "Allgemein" ? null : f); };
-      setTimeout(() => document.getElementById("sv_t").focus(), 50);
+      fokus(document.getElementById("sv_t"));
     });
 }

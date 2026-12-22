@@ -16,9 +16,10 @@ function masteryBadge(score, attempts) {
 const dirPref = colId => (lsGet("lc_vokdir3", {}) || {})[colId || "all"] || "forward";
 const setDirPref = (colId, d) => { const m = lsGet("lc_vokdir3", {}) || {}; m[colId || "all"] = d; lsSet("lc_vokdir3", m); };
 function netNotice() {
-  const n = Api.pending, failed = Api.failed().length;
-  if (STATE.offline) return '<div class="notice"><span class="dot" style="background:var(--orange)"></span><span>Offline – du siehst den zuletzt geladenen Stand' + (STATE.snapshotAt ? " (" + new Date(STATE.snapshotAt).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + ")" : "") + '. Änderungen werden gespeichert und automatisch nachgereicht.</span><button class="btn sm" onclick="init()">Erneut verbinden</button></div>';
+  const n = Api.pending, failed = Api.failed().length, at = STATE.syncedAt || STATE.snapshotAt;
+  if (STATE.offline) return '<div class="notice"><span class="dot" style="background:var(--orange)"></span><span><b>Offline.</b> ' + (at ? "Stand " + (sameDay(at) ? "von" : "vom " + fmtD(isoLocal(new Date(at))) + ",") + " " + new Date(at).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + " Uhr. " : "") + 'Du kannst weiterlernen, alles wird nachgereicht.</span><button class="btn sm" onclick="init()">Verbinden</button></div>';
   if (n) return '<div class="notice"><span class="spinner"></span><span>' + plural(n, "Änderung wird", "Änderungen werden") + ' synchronisiert …</span></div>';
+  if (SP.weg && spZahl()) return '<div class="notice"><span class="dot" style="background:var(--orange)"></span><span>' + plural(spZahl(), "Änderung liegt", "Änderungen liegen") + ' sicher auf diesem Gerät und ' + (spZahl() === 1 ? "wird" : "werden") + ' nachgereicht, sobald wieder Netz da ist.</span></div>';
   if (failed) return '<div class="notice"><span class="dot" style="background:var(--red)"></span><span>' + plural(failed, "Änderung konnte", "Änderungen konnten") + ' nicht gespeichert werden.</span><a class="btn sm" href="#/einstellungen">Details</a></div>';
   return "";
 }
@@ -44,7 +45,7 @@ function bindAuth() {
   document.body.classList.add("focus");
   document.querySelectorAll("[data-am]").forEach(b => b.onclick = () => { AUTH_MODE = b.dataset.am; route(); });
   const f = document.getElementById("auth_form"); const err = document.getElementById("a_err"); const go = document.getElementById("a_go");
-  const first = f.querySelector("input"); if (first) setTimeout(() => first.focus(), 50);
+  const first = f.querySelector("input"); if (first) fokus(first);
   f.onsubmit = async e => {
     e.preventDefault(); err.textContent = "";
     const mail = val("a_mail"), pw = (document.getElementById("a_pw") || {}).value || "";
@@ -100,17 +101,21 @@ function planList(plan) {
   return '<div class="list">' + plan.items.map((it, i) => '<div class="li' + (it.done ? " done" : "") + '" style="--li-inset:66px"><span class="ico' + (it.done ? "" : " accent") + '">' + (it.done ? ICO.check : ICO[it.kind === "vocab" || it.kind === "test" ? "vokabeln" : it.kind === "errors" ? "target" : "lernplan"]) + '</span><div class="li-main"><div class="li-title">' + esc(it.title) + '</div><div class="li-sub">' + esc(it.sub || "") + (it.reasons && it.reasons.length && it.kind === "subtopic" ? " · " + esc(it.reasons.slice(0, 2).join(" · ")) : "") + '</div></div><span class="li-trail">' + (it.doneMin ? it.doneMin + "/" : "") + it.minutes + ' Min.' + (it.done ? "" : '<button class="btn sm" data-plan="' + i + '">Starten</button>') + '</span></div>').join("") +
     '<div class="list-foot plan-foot"><span class="t-sub">' + done + ' von ' + plan.items.length + ' erledigt · Budget ' + plan.budget + ' Min.</span>' + (done < plan.items.length ? '<button class="btn primary sm" id="plan_go">' + ICO.play + 'Training starten</button>' : '') + '</div></div>';
 }
+/** Bis wann ist etwas „gleich“ fällig? Bis zum nächsten Schultag: am Freitag also bis Montag, am letzten Schultag bis nach den Ferien.
+    In den Ferien selbst nur bis morgen, bis die Schule fast wieder anfängt. */
+function hwBis() { const t = todayISO(), n = naechsterSchultag(); return n && n.iso > t && (n.i <= 4 || !schulfrei(t)) ? n.iso : addDays(t, 1); }
 function hwToday() {
-  const t = todayISO(); const list = openHW().filter(h => h.faellig && h.faellig <= addDays(t, 1));
+  const bis = hwBis(), list = openHW().filter(h => h.faellig && h.faellig <= bis);
   if (!list.length) return "";
-  return '<div class="list" style="margin-top:var(--s3)">' + list.slice(0, 6).map(h => { const d = daysUntil(h.faellig); return '<div class="li" style="--li-inset:66px"><span style="width:34px;display:flex;justify-content:center;flex:0 0 auto"><button class="check" data-done="' + esc(h.id) + '" aria-label="Erledigt"></button></span><div class="li-main"><div class="li-title">' + esc(h.aufgabe) + '</div><div class="li-sub">' + esc(h.typ === "todo" ? "To-do" : h.fach) + ' · ' + (d < 0 ? '<span class="over">überfällig</span>' : d === 0 ? "heute fällig" : "morgen fällig") + (h.dauer ? " · " + h.dauer + " Min." : "") + '</div></div><span class="dot" style="background:' + (h.typ === "todo" ? "var(--text-3)" : fcol(h.fach)) + '"></span></div>'; }).join("") + '</div>';
+  return '<div class="list">' + list.slice(0, 6).map(h => { const d = daysUntil(h.faellig); return '<div class="li" style="--li-inset:66px"><span style="width:34px;display:flex;justify-content:center;flex:0 0 auto"><button class="check" data-done="' + esc(h.id) + '" aria-label="Erledigt"></button></span><div class="li-main"><div class="li-title">' + esc(h.aufgabe) + '</div><div class="li-sub">' + esc(h.typ === "todo" ? "To-do" : h.fach) + ' · ' + (d < 0 ? '<span class="over">überfällig</span>' : "fällig " + relDay(h.faellig)) + (h.dauer ? " · " + h.dauer + " Min." : "") + '</div></div><span class="dot" style="background:' + (h.typ === "todo" ? "var(--text-3)" : fcol(h.fach)) + '"></span></div>'; }).join("") + '</div>';
 }
 function weakList(limit) {
   const ws = weakSpots(limit);
   if (!ws.length) return emptyState("target", "Noch keine Schwachstellen erkannt", ES.events.length ? "Alles, was du geübt hast, sitzt bisher ordentlich." : "Noch nicht genug Lernaktivität für eine zuverlässige Einschätzung.").replace('class="empty"', 'class="empty sm"');
-  return ws.map(w => '<div class="weak"><div class="meter' + (w.pct < 60 ? " weak" : "") + '" style="padding:0"><span class="mt-l">' + esc(w.label) + '<span class="mt-s">' + esc(w.sub) + '</span></span><span class="mt-v">' + w.pct + ' %</span>' + progBar(w.pct, w.pct < 60 ? "o" : "") + '</div><div class="weak-meta"><span>' + (w.kind === "subtopic" ? (w.errors ? plural(w.errors, "Fehler", "Fehler") + " in 14 Tagen · " : "") + "zuletzt geübt " + agoText(w.daysSince) : plural(w.errors, "Karte", "Karten") + " mit Fehlern") + (w.mistakes && w.mistakes.length ? " · " + esc(w.mistakes.join(", ")) : "") + '</span><a class="btn sm" href="' + w.href + '">Jetzt trainieren</a></div></div>').join("");
+  const info = w => w.kind === "subtopic" ? [w.sub, w.errors ? plural(w.errors, "Fehler", "Fehler") + " in 14 Tagen" : "", "zuletzt geübt " + agoText(w.daysSince), (w.mistakes || []).join(", ")].filter(Boolean).join(" · ") : w.sub;
+  return ws.map(w => '<a class="weak" href="' + esc(w.href) + '" aria-label="' + esc(w.label) + ' trainieren"><div class="meter' + (w.pct < 60 ? " weak" : "") + '" style="padding:0"><span class="mt-l">' + esc(w.label) + '<span class="mt-s">' + esc(info(w)) + '</span></span><span class="mt-v">' + w.pct + ' %</span>' + progBar(w.pct, w.pct < 60 ? "o" : "") + '</div><span class="chev">' + ICO.chev + '</span></a>').join("");
 }
-/* ---------------- Start: ganz einfach – 1. Jetzt dran · 2. Klausuren · 3. Schnell üben · 4. Schule ---------------- */
+/* ---------------- Start: ganz einfach – 1. Jetzt dran · 2. Schule · 3. Klausuren · 4. Schnell üben · 5. Offenes (Noten, Checklisten) ---------------- */
 V.dashboard = () => {
   const name = (Api.user && Api.user.name) || (ES.profile && ES.profile.name) || USER_NAME;
   const date = new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
@@ -119,25 +124,52 @@ V.dashboard = () => {
   const chip = '<a class="dsh-streak' + (risk ? " risk" : today >= goal ? " done" : "") + '" href="#/fortschritt" title="Serie · XP heute"><span class="fl' + (today ? " lit" : "") + '">🔥</span><b>' + st + '</b><span class="xp">' + today + '/' + goal + ' XP</span></a>';
   const head = '<header class="dsh-h"><div style="min-width:0"><div class="eyebrow">' + esc(date) + '</div><h1>' + greeting() + ', ' + esc(name) + '</h1></div>' + chip + '</header>';
   const push = typeof pushSupported === "function" && pushSupported() && PUSH.checked && !pushOn() ? '<a class="dsh-hint" href="#/einstellungen">🔔 Erinnerungen einschalten – damit deine Serie nicht reißt</a>' : '';
-  return netNotice() + dbBanner() + head + '<div class="dsh">' + dashGrades() + dashNow() + dashChecks() + dashExams() + dashQuick() + dashSchool() + push + '<div class="dsh-ver">Version ' + APP_VERSION + '</div></div>';
+  return netNotice() + dbBanner() + head + '<div class="dsh">' + dashNow() + '<div class="dsh-col">' + dashSchool() + dashQuick() + '</div><div class="dsh-col">' + dashExams() + dashGrades() + dashChecks() + '</div>' + push + '<div class="dsh-ver">Version ' + APP_VERSION + '</div></div>';
 };
+/** Klausurtag: alles für heute auf einer Karte, bis die Klausur abgehakt ist */
+/** Ist die Klausur von heute schon vorbei? Mit Uhrzeit nach ihrer letzten Stunde, ohne nach Schulschluss */
+function klVorbei(k) {
+  const s = klSlot(k), z = s ? null : tagZeiten(tagPlan(todayISO())), bis = s ? SLOTS[s.s + s.n - 1][1] : z && z.bis, j = new Date();
+  return !!bis && j.getHours() * 60 + j.getMinutes() >= toMin(bis);
+}
+function dashHeute() {
+  return kmExams().filter(k => daysUntil(k.datum) === 0).map(k => { const c = kursZu(k), fehlt = mitListe(k).filter(x => !x.done).length;
+    if (klVorbei(k)) return '<div class="card dsh-now heute"><div class="dsh-l">Heute</div><h2>' + esc(k.fach) + '-Klausur</h2><p class="t-sub">Hast du sie geschrieben? Dann hak sie hier ab. Danach zeigt die Startseite wieder deinen normalen Plan.</p><button class="btn primary lg wide" data-klfertig="' + esc(k.id) + '">✓ Klausur geschrieben</button></div>';
+    return '<div class="card dsh-now heute"><div class="dsh-l">Heute</div><h2>' + esc(k.fach) + '-Klausur</h2><p class="t-sub">' + (klZeit(k) ? esc(klZeit(k)) + '. ' : '') + 'Lies vorher nur noch einmal kurz drüber und fang nichts Neues an.</p><div class="dsh-ka">' +
+      (c && (c.sheet || []).length ? '<a class="btn lg" href="#/kurs/' + c.id + '?k=merkblatt">📋 Merkblatt</a>' : '') + '<button class="btn lg" data-pack="' + esc(k.id) + '">🎒 Tasche' + (fehlt ? '' : ' ✓') + '</button></div><button class="btn primary lg wide" data-klfertig="' + esc(k.id) + '">✓ Klausur geschrieben</button></div>'; }).join("");
+}
+/** Angefangene Übung, die schon länger liegt: eine Zeile statt der großen Karte, damit sie den Plan nicht verdeckt */
+function dashLiegt() {
+  return '<div class="card dsh-alt"><span class="dsh-et"><b>Angefangen: ' + esc(TS.label) + '</b><span class="t-sub">' + (isoLocal(new Date(tsLast())) === todayISO() ? "heute" : "zuletzt am " + esc(fmtDL(isoLocal(new Date(tsLast()))))) + ', deine Antworten sind gespeichert</span></span><span class="dsh-ab"><a class="btn sm" href="#/trainer/session">Weitermachen</a><button class="btn plain sm" data-tsweg>Beenden</button></span></div>';
+}
 /** 1 · Jetzt dran: genau ein großer Knopf */
+const PLAN_KNOPF = { sheet: "Merkblatt öffnen", pack: "Liste zum Abhaken", setup: "Themen festlegen", kurs: "Zum Lernkurs" };
 function dashNow() {
-  if (tsActive()) return contCard(continueItem());
+  if (tsActive() && !tsLiegt()) return contCard(continueItem());
   const plan = todayPlan(); const items = plan.items; const open = items.filter(i => !i.done); const done = items.length - open.length;
+  const vor = (tsActive() ? dashLiegt() : "") + dashHeute(); if (vor && !open.length) return vor;
+  return vor + dashPlan(items, open, done);
+}
+function dashPlan(items, open, done) {
   const steps = items.length ? '<div class="dsh-steps"><div class="dsh-bar"><i style="width:' + Math.round(done / items.length * 100) + '%"></i></div><span class="t-sub">' + done + ' von ' + items.length + ' erledigt</span></div>' : '';
+  const morgen = kmExams().find(k => daysUntil(k.datum) === 1);
+  if (!open.length && items.length && morgen) return '<div class="card dsh-now done"><div class="dsh-l">Heute</div><h2>Für morgen ist alles bereit</h2><p class="t-sub">Morgen schreibst du ' + esc(morgen.fach) + (klZeit(morgen) ? ' (' + esc(klZeit(morgen)) + ')' : '') + '. Geh früh schlafen, das bringt jetzt am meisten.</p>' + steps + '</div>';
   if (!open.length) return '<div class="card dsh-now done"><div class="dsh-l">Heute</div><h2>' + (items.length ? "Alles geschafft 🎉" : "Heute ist nichts geplant") + '</h2><p class="t-sub">' + (items.length ? "Stark! Wenn du magst: eine kurze Lektion für extra XP." : "Trag deine nächste Klausur ein – dann plant die App für dich.") + '</p>' +
     (gameCards(quickScope()).length >= 4 ? '<button class="btn primary lg wide" data-lektion="' + esc(quickScope()) + '">' + ICO.play + 'Lektion starten</button>' : '<a class="btn primary lg wide" href="#/lernplan">Klausur eintragen</a>') + steps + '</div>';
   const it = open[0], idx = items.indexOf(it);
   const rest = open.slice(1, 4).map(x => '<button class="dsh-next" data-plan="' + items.indexOf(x) + '"><span class="dsh-dot"></span><span class="dsh-nt">' + esc(x.title) + '</span><span class="t-sub">' + x.minutes + ' Min.</span></button>').join("");
-  return '<div class="card dsh-now"><div class="dsh-l">Jetzt dran</div><h2>' + esc(it.title) + '</h2><p class="t-sub">' + esc(it.sub || "") + ' · ca. ' + Math.max(1, it.minutes - (it.doneMin || 0)) + ' Min.</p>' +
-    '<button class="btn primary lg wide" data-plan="' + idx + '">' + ICO.play + 'Starten</button>' + (rest ? '<div class="dsh-rest"><div class="dsh-l2">Danach</div>' + rest + '</div>' : '') + steps + '</div>';
+  // Merkblatt und Kurs-Tag hakt Filip selbst ab, „Festlegen“ darf warten
+  const neben = it.kind === "sheet" || it.kind === "kurs" ? '<button class="btn plain sm" data-planok="' + esc(it.key) + '">✓ Schon erledigt</button>' : it.kind === "setup" ? '<button class="btn plain sm" data-planspaeter="' + esc(it.key) + '">Weiß ich noch nicht, in 3 Tagen wieder fragen</button>' : '';
+  const tr = it.kind === "training" ? trainingOf(klById(it.exam_id)) : null, warum = it.exam_id != null && it.reasons && it.reasons[0] && it.kind === "training" ? '<p class="dsh-warum">' + esc(it.reasons[0]) + '</p>' : '';
+  return '<div class="card dsh-now"><div class="dsh-l">Jetzt dran</div><h2>' + esc(it.title) + '</h2><p class="t-sub">' + esc(it.sub || "") + ' · ca. ' + Math.max(1, it.minutes - (it.doneMin || 0)) + ' Min.</p>' + warum +
+    '<button class="btn primary lg wide" data-plan="' + idx + '">' + (PLAN_KNOPF[it.kind] ? '' : ICO.play) + (PLAN_KNOPF[it.kind] || 'Starten') + '</button>' + (neben ? '<div class="dsh-neben">' + neben + '</div>' : '') + (tr ? trZeitwahl(tr, "Oder nach Zeit:") : '') + (rest ? '<div class="dsh-rest"><div class="dsh-l2">Danach</div>' + rest + '</div>' : '') + steps + '</div>';
 }
 /** Abgehakte/vergangene Klausuren ohne Note → bis zur Note hier erinnern */
 const gradeDue = () => STATE.kl.filter(k => k.datum && k.punkte == null && !isVocabTest(k) && (klDone(k.id) || daysUntil(k.datum) < 0) && daysUntil(k.datum) >= -90).sort((a, b) => a.datum < b.datum ? -1 : 1);
 function dashGrades() {
   const ks = gradeDue(); if (!ks.length) return '';
-  return '<div class="card dsh-grades"><div class="dsh-l">Note eintragen</div>' + ks.map(k => '<div class="dsh-gr"><span class="dot" style="background:' + fcol(k.fach) + '"></span><span class="dsh-et"><b>' + esc(k.fach) + (k.nr ? " · Klausur Nr. " + k.nr : "") + '</b><span class="t-sub">Klausur vom ' + esc(fmtDL(k.datum)) + ' · zurückbekommen?</span></span><button class="btn sm primary" data-klres="' + esc(k.id) + '">Note</button></div>').join("") + '</div>';
+  const zu = ks.length > 2, l = '<div class="dsh-l">Note eintragen' + (zu ? ' <span class="t-sub">' + ks.length + ' Klausuren</span>' : '') + '</div>';   // ab 3 zugeklappt
+  return (zu ? '<details class="card dsh-grades"><summary>' + l + '</summary>' : '<div class="card dsh-grades">' + l) + ks.map(k => '<div class="dsh-gr"><span class="dot" style="background:' + fcol(k.fach) + '"></span><span class="dsh-et"><b>' + esc(k.fach) + (k.nr ? " · Klausur Nr. " + k.nr : "") + '</b><span class="t-sub">Klausur vom ' + esc(fmtDL(k.datum)) + ' · zurückbekommen?</span></span><button class="btn sm primary" data-klres="' + esc(k.id) + '">Note</button></div>').join("") + (zu ? '</details>' : '</div>');
 }
 /** Termin steht, aber noch keine Checkliste → Foto oder eintippen */
 function dashChecks() {
@@ -148,28 +180,28 @@ function dashChecks() {
 /** 2 · Klausuren: Tippen öffnet die Klausur-Seite */
 function dashExams() {
   const ks = upcomingKL(); if (!ks.length) return '';
-  return '<section class="dsh-sec"><div class="dsh-sh"><h2>Deine Klausuren</h2><a class="shl" href="#/lernplan">Alle</a></div><div class="card tight dsh-exams">' + ks.slice(0, 5).map(k => {
-    const d = daysUntil(k.datum); const r = readinessOf(k); const test = isVocabTest(k); const href = test ? "#/lernplan/" + k.id : "#/klausur/" + k.id;
-    const pct = r && r.score != null ? r.score : null;
-    return '<a class="dsh-ex" href="' + esc(href) + '"><span class="dot" style="background:' + fcol(k.fach) + '"></span><span class="dsh-et"><b>' + esc(k.fach) + (test ? " · Vokabeltest" : "") + '</b><span class="t-sub">' + esc(test ? vtName(k) : klTitle(k)) + '</span>' +
-      (pct != null ? '<span class="dsh-rd"><i style="width:' + pct + '%"></i></span>' : '') + '</span><span class="dsh-days' + (d <= 3 ? " soon" : "") + '"><b>' + (d === 0 ? "heute" : d) + '</b>' + (d === 0 ? "" : d === 1 ? "Tag" : "Tage") + '</span><span class="chev">' + ICO.chev + '</span></a>'; }).join("") + '</div></section>';
+  return '<section class="dsh-sec dsh-kl"><div class="dsh-sh"><h2>Deine Klausuren</h2><a class="shl" href="#/lernplan">Alle</a></div><div class="card tight dsh-exams">' + ks.slice(0, 5).map(k => {
+    const d = daysUntil(k.datum); const test = isVocabTest(k); const href = klHref(k);
+    const st = test ? { pct: null } : klStand(k), pct = st.pct;
+    return '<a class="dsh-ex" href="' + esc(href) + '"><span class="dot" style="background:' + fcol(k.fach) + '"></span><span class="dsh-et"><b>' + esc(k.fach) + (test ? " · Vokabeltest" : "") + '</b><span class="t-sub">' + esc(test ? vtName(k) : klName(k)) + '</span>' +
+      (pct != null ? '<span class="dsh-rd"><i style="width:' + pct + '%"></i></span><span class="t-cap">' + esc(st.text) + '</span>' : '') + '</span><span class="dsh-days' + (d <= 3 ? " soon" : "") + '"><b' + (d <= 1 ? ' class="w"' : '') + '>' + (d === 0 ? "heute" : d === 1 ? "morgen" : d) + '</b>' + (d <= 1 ? "" : "Tage") + '</span><span class="chev">' + ICO.chev + '</span></a>'; }).join("") + '</div></section>';
 }
 /** 3 · Schnell üben: vier große Kacheln */
 function dashQuick() {
   const sc = quickScope(); const canLesson = gameCards(sc).length >= 4;
   const tile = (attrs, ico, t, sub) => '<' + (attrs.startsWith("href") ? "a" : "button") + ' class="dsh-tile" ' + attrs + '><span class="dsh-ti">' + ico + '</span><b>' + t + '</b><span class="t-sub">' + sub + '</span></' + (attrs.startsWith("href") ? "a" : "button") + '>';
-  return '<section class="dsh-sec"><div class="dsh-sh"><h2>Schnell üben</h2></div><div class="dsh-tiles">' +
+  return '<section class="dsh-sec dsh-quick"><div class="dsh-sh"><h2>Schnell üben</h2></div><div class="dsh-tiles">' +
     tile('data-dq="vok"', "🗂️", "Vokabeln", "Sprache wählen, los") +
     (canLesson ? tile('data-lektion="' + esc(sc) + '"', "🦉", "Lektion", "Wie Duolingo") : tile('href="#/spiele"', "🦉", "Lektion", "Wie Duolingo")) +
     tile('href="#/spiele"', "🎮", "Spiele", "Kurz zwischendurch") +
     (typeof fehlerAll === "function" && fehlerAll().length ? tile('href="#/fehler"', "📕", "Fehlerheft", plural(fehlerAll().length, "Fehler", "Fehler") + " üben") : tile('href="#/faecher"', "📚", "Fächer", "Alles pro Fach")) + '</div></section>';
 }
-/** 4 · Schule heute: Hausaufgaben + Stundenplan (eingeklappt) */
+/** Schule: was bis morgen fertig sein muss, darunter der Stundenplan (heute, nach der letzten Stunde der nächste Schultag) */
 function dashSchool() {
-  const hw = hwToday(); const lessons = lessonsToday();
-  if (!hw && !lessons) return '';
-  return '<section class="dsh-sec"><div class="dsh-sh"><h2>Schule</h2><a class="shl" href="#/aufgaben">Aufgaben</a></div>' + (hw ? '<div class="card tight">' + hw + '</div>' : '<div class="card tight"><div class="t-sub" style="padding:4px 2px">Keine Hausaufgaben für morgen ✓</div>' + laterHW() + '</div>') +
-    (lessons ? '<details class="card tight dsh-plan"><summary>Stundenplan heute</summary>' + lessons + '</details>' : '') + '</section>';
+  const hw = hwToday(), p = planKarte(), frei = schulfrei(todayISO()), bis = hwBis(), d = daysUntil(bis), n = d < 2 ? "morgen" : d < 7 ? DAYS[wtag(bis)] : fmtDL(bis);
+  if (!hw && !p) return '';
+  return '<section class="dsh-sec dsh-school"><div class="dsh-sh"><h2>Schule</h2><a class="shl" href="#/aufgaben">Aufgaben</a></div>' + (hw || '<div class="card tight"><div class="t-sub" style="padding:4px 2px">' + (frei ? esc(frei) + ': gerade ist nichts fällig ✓' : 'Keine Hausaufgaben für ' + n + ' ✓') + '</div>' + laterHW(bis) + '</div>') +
+    (p ? '<details class="card tight dsh-plan"><summary><span>' + esc(p.titel) + '</span><span class="t-sub">' + esc(p.sub) + '</span></summary>' + p.html + '<a class="hlink" href="#/stundenplan">Ganze Woche ansehen</a></details>' : '') + '</section>';
 }
 function bindDashboard() {
   if (!engineReady()) return;
@@ -179,6 +211,23 @@ function bindDashboard() {
   document.querySelectorAll("[data-plan]").forEach(b => b.onclick = () => startPlanItem(plan.items[+b.dataset.plan]));
   const vq = document.querySelector('[data-dq="vok"]'); if (vq) vq.onclick = vocabPicker;
   document.querySelectorAll("[data-klres]").forEach(b => b.onclick = () => { const k = klById(b.dataset.klres); if (k) resultModal(k); });
+  trRundeBind();
+  const klick = (sel, fn) => document.querySelectorAll(sel).forEach(b => b.onclick = () => fn(b));
+  klick("[data-planok]", b => { planSetzen(b.dataset.planok, "fertig"); route(); });
+  klick("[data-planspaeter]", b => { planSetzen(b.dataset.planspaeter, "spaeter", addDays(todayISO(), 3)); route(); toast("Okay, in 3 Tagen steht es wieder hier."); });
+  klick("[data-pack]", b => packModal(klById(b.dataset.pack)));
+  klick("[data-klfertig]", async b => { const k = klById(b.dataset.klfertig); if (!k) return; await markKlDone(k); route(); toast("✓ " + k.fach + "-Klausur geschrieben. Gut gemacht, jetzt ist Pause!"); });
+  klick("[data-tsweg]", async () => { await tsFinish("abandoned", true); TS = null; UI = {}; tsSave(); route(); });
+}
+/** Tasche packen: Liste zum Abhaken. Der Stand steht bei der Klausur (klausuren.mitnehmen) */
+function packModal(k) {
+  if (!k) return; const items = mitListe(k).map(x => Object.assign({}, x));
+  const html = () => items.map((x, i) => '<button type="button" class="pk" role="checkbox" aria-checked="' + !!x.done + '" data-pk="' + i + '"><span class="check' + (x.done ? " done" : "") + '">' + (x.done ? CHECK_SVG : "") + '</span><span>' + esc(x.text) + '</span></button>').join("");
+  openModal("Tasche für " + esc(k.fach), '<div id="pk_l">' + html() + '</div>', '<button class="btn primary" id="pk_ok">Fertig</button>', () => {
+    const l = document.getElementById("pk_l");
+    l.onclick = e => { const b = e.target.closest("[data-pk]"); if (!b) return; const i = +b.dataset.pk; items[i].done = !items[i].done; l.innerHTML = html(); l.querySelector('[data-pk="' + i + '"]').focus(); saveKL(k, { mitnehmen: items.map(x => Object.assign({}, x)) }); route({ still: true }); };
+    document.getElementById("pk_ok").onclick = () => { closeModal(); route({ still: true }); };
+  });
 }
 /** Vokabeln: bei einer Sprache direkt los, sonst kurz wählen */
 function vocabPicker() {
@@ -236,21 +285,26 @@ function lvlDots(m) { const n = Math.round((m || 0) / 20); let h = '<span class=
 /* ---------- Ganz einfach: „Vokabeln lernen“ – Sprache tippen, los ---------- */
 const VL_DIRS = [["forward", "Wort → Deutsch"], ["reverse", "Deutsch → Wort"], ["both", "Beide ⇄"]];
 const vlDir = () => setting("vl_dir", "both");
+/** Was hinter dem Knopf steckt. Hat sich viel angesammelt, ist es das Tagespaket (wie im Tagesplan) und nicht der ganze Berg */
+function vlSub(pool) {
+  const p = vocabPaket(pool), fresh = pool.filter(Engine.isNew).length;
+  if (p.gestaut) return p.rest ? "Paket für heute: " + plural(p.rest, "Wort", "Wörter") : "Paket für heute geschafft · freiwillig weiter";
+  return p.due ? plural(p.due, "Wiederholung", "Wiederholungen") + (fresh ? " · " + fresh + " neu" : "") : fresh ? plural(fresh, "neues Wort", "neue Wörter") : "alles wiederholt – üben";
+}
+const vlCount = pool => { const p = vocabPaket(pool); return p.gestaut && p.rest ? p.rest : undefined; };
 function vocabLauncher() {
   const langs = [...new Set(activeCols().map(c => c.source_language))].filter(l => l && l !== "de")
     .sort((a, b) => ["fr", "en", "la", "es"].indexOf(a) - ["fr", "en", "la", "es"].indexOf(b));
   const groups = Object.keys(GROUPS).filter(g => groupPool(g).length);
   if (!langs.length && !groups.length) return "";
-  const btnSub = (pool, d) => { const fresh = pool.filter(Engine.isNew).length; return d.due ? plural(d.due, "Wiederholung", "Wiederholungen") + (fresh ? " · " + fresh + " neu" : "") : fresh ? fresh + " neu" : "alles wiederholt – üben"; };
-  const gbtns = groups.map(g => '<button class="vl-lang alt" data-vgroup="' + g + '"><span class="vl-name">' + esc(GROUPS[g].name) + '</span><span class="vl-sub">' + esc(btnSub(groupPool(g), dayStatus(groupPool(g)))) + '</span>' + ICO.play + '</button>').join("");
-  const btns = gbtns + langs.map(l => { const pool = langPool(l); const d = dayStatus(pool); const fresh = pool.filter(Engine.isNew).length;
-    const sub = d.due ? plural(d.due, "Wiederholung", "Wiederholungen") + (fresh ? " · " + fresh + " neu" : "") : fresh ? plural(fresh, "neues Wort", "neue Wörter") : "alles wiederholt – üben";
+  const gbtns = groups.map(g => '<button class="vl-lang alt" data-vgroup="' + g + '"><span class="vl-name">' + esc(GROUPS[g].name) + '</span><span class="vl-sub">' + esc(vlSub(groupPool(g))) + '</span>' + ICO.play + '</button>').join("");
+  const btns = gbtns + langs.map(l => { const sub = vlSub(langPool(l));
     return '<button class="vl-lang" data-vlearn="' + esc(l) + '"><span class="vl-name">' + esc(langName(l)) + '</span><span class="vl-sub">' + esc(sub) + '</span>' + ICO.play + '</button>'; }).join("");
   return '<div class="card vl-card" id="vl_card"><div class="vl-head"><div><h2>Vokabeln lernen</h2><div class="t-sub">Sprache antippen – fertig.</div></div><div class="seg vl-dir">' + VL_DIRS.map(([k, t]) => '<button class="' + (vlDir() === k ? "on" : "") + '" data-vldir="' + k + '">' + t + '</button>').join("") + '</div></div><div class="vl-langs">' + btns + '</div></div>';
 }
 function bindVocabLauncher() {
-  document.querySelectorAll("[data-vgroup]").forEach(b => b.onclick = () => startTraining({ mode: "vocab", group: b.dataset.vgroup, direction: "forward" }));
-  document.querySelectorAll("[data-vlearn]").forEach(b => b.onclick = () => startTraining({ mode: "vocab", lang: b.dataset.vlearn, direction: vlDir() }));
+  document.querySelectorAll("[data-vgroup]").forEach(b => b.onclick = () => startTraining({ mode: "vocab", group: b.dataset.vgroup, direction: "forward", count: vlCount(groupPool(b.dataset.vgroup)) }));
+  document.querySelectorAll("[data-vlearn]").forEach(b => b.onclick = () => startTraining({ mode: "vocab", lang: b.dataset.vlearn, direction: vlDir(), count: vlCount(langPool(b.dataset.vlearn)) }));
   document.querySelectorAll("[data-vldir]").forEach(b => b.onclick = async () => { await setSetting("vl_dir", b.dataset.vldir); document.querySelectorAll("[data-vldir]").forEach(x => x.classList.toggle("on", x === b)); });
 }
 V.vokabeln = () => {
@@ -260,8 +314,9 @@ V.vokabeln = () => {
   const cols = activeCols(), archived = ES.collections.filter(c => isArchived(c.id));
   const langs = [...new Set(cols.map(c => c.source_language))];
   const head = pageHead("Vokabeln", { sub: all.total ? plural(all.total, "Karte", "Karten") + " in " + plural(cols.length, "Sammlung", "Sammlungen") + " · " + all.secure + " sicher · " + due + " fällig" : "Lege deine erste Sammlung an.", actions: '<button class="btn" id="vt_new">' + ICO.plus + 'Test eintragen</button><button class="btn" id="col_new">' + ICO.plus + 'Sammlung</button><button class="btn primary" id="v_new">' + ICO.plus + 'Vokabel</button>' });
-  const day = dayStatus();
-  const daily = '<div class="card daily">' + '<div class="dm"><div class="t-headline">' + (day.open ? "Heute: " + [day.due ? plural(day.due, "Wiederholung", "Wiederholungen") : "", day.fresh ? plural(day.fresh, "neues Wort", "neue Wörter") : ""].filter(Boolean).join(" + ") : "Fertig für heute ✓") + '</div><div class="t-sub">' + (day.open ? "Etwa " + Math.max(3, Math.round(day.due * 0.4 + day.fresh * 1.2)) + " Minuten. Die Runde endet, wenn jedes Wort sitzt." : (day.tomorrow ? "Morgen " + (day.tomorrow === 1 ? "kommt 1 Wort" : "kommen " + day.tomorrow + " Wörter") + " wieder dran." : "Die nächsten Wörter kommen, kurz bevor du sie vergessen würdest.") + " Freiwillig üben geht trotzdem.") + '</div></div><div class="dact">' + (all.trouble ? '<button class="btn" data-vstart="errors">Fehlertraining</button>' : '') + '<button class="btn primary" data-vstart="vocab">' + (day.open ? "Lernrunde starten" : "Zusatzrunde") + '</button></div>' + stageBar(activeCards()) + '</div>' + HOWTO;
+  const paket = vocabPaket(planCards()), berg = paket.gestaut, day = berg ? Object.assign(dayStatus(), { open: paket.rest }) : dayStatus();   // viel angestaut → dasselbe Tagespaket wie im Tagesplan
+  const wahl = vocabLauncher();   // steht oben schon ein blauer Knopf je Sprache, ist dieser hier nur der zweite Weg
+  const daily = '<div class="card daily">' + '<div class="dm"><div class="t-headline">' + (berg ? (paket.rest ? "Heute: " + plural(paket.rest, "Wort", "Wörter") + " wiederholen" : "Paket für heute geschafft ✓") : day.open ? "Heute: " + [day.due ? plural(day.due, "Wiederholung", "Wiederholungen") : "", day.fresh ? plural(day.fresh, "neues Wort", "neue Wörter") : ""].filter(Boolean).join(" + ") : "Fertig für heute ✓") + '</div><div class="t-sub">' + (berg ? (paket.rest ? "Etwa " + Math.max(3, Math.ceil(paket.rest * 0.4)) + " Minuten. " + paket.due + " Wörter haben sich angesammelt. Jeden Tag " + VOK_PAKET + ", dann wird es wieder weniger." : "Morgen kommen die nächsten " + VOK_PAKET + ". Freiwillig üben geht trotzdem.") : day.open ? "Etwa " + Math.max(3, Math.round(day.due * 0.4 + day.fresh * 1.2)) + " Minuten. Die Runde endet, wenn jedes Wort sitzt." : (day.tomorrow ? "Morgen " + (day.tomorrow === 1 ? "kommt 1 Wort" : "kommen " + day.tomorrow + " Wörter") + " wieder dran." : "Die nächsten Wörter kommen, kurz bevor du sie vergessen würdest.") + " Freiwillig üben geht trotzdem.") + '</div></div><div class="dact">' + (all.trouble ? '<button class="btn" data-vstart="errors">Fehlertraining</button>' : '') + '<button class="btn' + (wahl ? "" : " primary") + '" data-vstart="vocab">' + (day.open ? "Lernrunde starten" : "Zusatzrunde") + '</button></div>' + stageBar(activeCards()) + '</div>' + HOWTO;
   const search = '<div class="coll-tools" style="margin-top:var(--s7)"><label class="search"><span>' + ICO.search + '</span><input id="v_filter" placeholder="Alle Vokabeln durchsuchen" value="' + esc(VOK_FILTER) + '"></label>' + (langs.length > 1 ? '<div class="seg"><button class="' + (!VOK_LANG ? "on" : "") + '" data-vlang="">Alle</button>' + langs.map(l => '<button class="' + (VOK_LANG === l ? "on" : "") + '" data-vlang="' + esc(l) + '">' + esc(groupName(l)) + '</button>').join("") + '</div>' : '') + '</div>';
   if (VOK_FILTER.trim()) {
     const f = Engine.normalize(VOK_FILTER);
@@ -277,7 +332,7 @@ V.vokabeln = () => {
   const testsBox = tests.length ? '<div class="section" style="margin-top:0">' + sectionHead("Vokabeltests") + '<div class="list">' + tests.map(k => { const d = daysUntil(k.datum); const n = testCards(k).length; const st = n ? testStatusOf(k) : null; const q = n ? testQueueOf(k).length : 0;
     return '<a class="li" href="#/lernplan/' + esc(k.id) + '"><span class="ico accent">' + ICO.vokabeln + '</span><div class="li-main"><div class="li-title">' + esc(vtName(k)) + '</div><div class="li-sub">' + esc(k.fach) + ' · ' + (d === 0 ? "heute" : d === 1 ? "morgen" : "in " + d + " Tagen") + ' · ' + (!n ? '<span style="color:var(--orange)">noch keine Vokabeln eingetragen</span>' : (q ? q + " heute dran" : "heute erledigt") + (st.expected != null ? " · erwartet " + st.expected + " %" : "")) + '</div></div><span class="li-trail"><span class="btn ' + (n && !q ? "" : "primary ") + 'sm">' + (!n ? "Vokabeln eintragen" : q ? "Lernen" : "Ansehen") + '</span></span></a>'; }).join("") + '</div></div>' : '';
   const archive = archived.length ? '<details class="section archive"><summary>' + ICO.inbox + 'Archiv · ' + plural(archived.length, "Sammlung", "Sammlungen") + '<span class="t-sub"> – alte Vokabeltests, nicht im Tagesplan</span></summary><div class="list" style="margin-top:var(--s3)">' + archived.map(c => '<div class="li"><div class="li-main"><a class="li-title" href="#/vokabeln/' + esc(c.id) + '">' + esc(c.name) + '</a><div class="li-sub">' + plural(cardsOf(c.id).length, "Karte", "Karten") + '</div></div><span class="li-trail"><button class="btn sm" data-unarch="' + esc(c.id) + '">Wiederherstellen</button></span></div>').join("") + '</div></details>' : '';
-  return netNotice() + head + vocabLauncher() + testsBox + daily + search + (cols.length ? body + archive : '<div class="section"><div class="card">' + emptyState("vokabeln", "Noch keine Sammlung", "Eine Sammlung ist wie ein Ordner, z. B. „Unité 4“.", '<button class="btn primary sm" id="col_new2">Sammlung anlegen</button>') + '</div></div>');
+  return netNotice() + head + wahl + testsBox + daily + search + (cols.length ? body + archive : '<div class="section"><div class="card">' + emptyState("vokabeln", "Noch keine Sammlung", "Eine Sammlung ist wie ein Ordner, z. B. „Unité 4“.", '<button class="btn primary sm" id="col_new2">Sammlung anlegen</button>') + '</div></div>');
 };
 function vokCollection(id) {
   let c = colById(id);
@@ -342,14 +397,15 @@ function vocabModal(v, presetCol) {
       q("e_save").onclick = save; q("e_tr").onkeydown = e => { if (e.key === "Enter") save(); };
       const kn = q("e_known"); if (kn) kn.onclick = () => { markCardKnown(v); closeModal(); route(); toast("„" + v.begriff + "“ abgehakt – kommt in " + Engine.KNOWN_DAYS + " Tagen zur Kontrolle"); };
       const d = q("e_del"); if (d) d.onclick = async () => { if (!confirm("„" + v.begriff + "“ löschen?")) return; try { await dbDelete("vokabeln", v.id); closeModal(); route(); toast("Gelöscht"); } catch (e) { toast("Löschen fehlgeschlagen: " + e.message, true); } };
-      setTimeout(() => q("e_term").focus(), 50);
+      fokus(q("e_term"));
     });
 }
 /** Start-Dialog für Vokabel-Sessions: Sammlung, Modus, Richtung, Anzahl */
 function vocabStartModal(mode, colId) {
   const cols = activeCols().concat(colId && isArchived(colId) ? [colById(colId)] : []); let sel = colId || "", dir = dirPref(sel), m = mode || "vocab", count = 20;
+  const plan = () => !sel && m === "vocab" && vocabPaket(planCards()).gestaut;   // viel angestaut: dieselben Karten, die das Tagespaket zählt
   const render = () => {
-    const c = sel ? colById(sel) : null; const pool = c ? colCards(c) : activeCards(); const now = Date.now();
+    const c = sel ? colById(sel) : null; const pool = c ? colCards(c) : plan() ? planCards() : activeCards();
     const ds = dayStatus(pool);
     const avail = m === "errors" ? pool.filter(Engine.isTrouble).length : m === "vocab" ? Math.min(ds.due, Engine.ROUND.maxCards) + Math.min(Engine.ROUND.maxNew, ds.fresh) : pool.length;
     return '<div class="form"><label class="fld">Sammlung<select id="vs_col"><option value="">Alle Sammlungen</option>' + cols.map(x => '<option value="' + esc(x.id) + '"' + (x.id === sel ? " selected" : "") + '>' + esc(x.name) + '</option>').join("") + '</select></label>' +
@@ -369,7 +425,7 @@ function vocabStartModal(mode, colId) {
     const upd = () => { document.getElementById("vs_body").innerHTML = render(); bind(); };
     bind();
     document.getElementById("vs_cancel").onclick = closeModal;
-    document.getElementById("vs_go").onclick = () => { setDirPref(sel, dir); startTraining({ mode: m, collection_id: sel || null, direction: dir, count }); };
+    document.getElementById("vs_go").onclick = () => { setDirPref(sel, dir); startTraining({ mode: m, plan: plan(), collection_id: sel || null, direction: dir, count }); };
   });
 }
 function bindVokabeln() {
@@ -471,28 +527,80 @@ function parseRoute() {
   ROUTE.name = name; ROUTE.sub = sub; ROUTE.id = name === "lernplan" ? sub : ""; ROUTE.query = q;
   if (!V[ROUTE.name] || ROUTE.name === "auth" || ROUTE.name === "trainerSession") { ROUTE.name = "dashboard"; ROUTE.sub = ""; }
 }
-let LAST_KEY = "";
+/** Tastendruck für die Seite? Nein, wenn ein Fenster offen ist oder gerade im Taschenrechner gerechnet wird */
+const tasteFrei = e => !document.getElementById("mbg") && !(document.querySelector(".rk.on") && !(e.target.closest && e.target.closest("#view")));
+let LAST_KEY = "", LAST_URL = "", LAST_HTML = "";
+/* ---------- Ruhiger Abgleich ----------
+   route({ still: true }) kommt aus dem Hintergrund (Geräte-Abgleich, Uhr, Rückkehr zur App). Filip hat dann nichts angetippt,
+   also darf sich unter seinen Fingern nichts bewegen: Ergibt sich dieselbe Seite, bleibt sie unberührt. Hat sich etwas
+   geändert, bleiben Lesestelle, aufgeklappte Kästen und Eingetipptes erhalten. */
+const klappen = view => { const n = {}; return [...view.querySelectorAll("details")].map(d => { const s = d.querySelector("summary"), t = (d.id || (s ? s.textContent : "")).replace(/\d+/g, "#"); n[t] = (n[t] || 0) + 1; return [t + "|" + n[t], d]; }); };
+const seiteMerken = view => ({ y: window.scrollY, auf: new Map(klappen(view).map(([k, d]) => [k, d.open])) });
+/** Angefangene Eingaben: Wer gerade tippt, etwas ausgewählt oder ein Formular aufgeklappt hat, behält seine Seite, bis er fertig ist */
+const wert = e => e.tagName === "DETAILS" ? e.open : e.type === "checkbox" || e.type === "radio" ? e.checked : e.tagName === "BUTTON" ? e.className : e.value;
+const eingaben = view => [...view.querySelectorAll("input,textarea,select,details.add-box,details.add-box button")].map(e => [e, wert(e)]);
+let EINGABEN = [];   // Stand nach dem Zeichnen
+const angefangen = view => /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || "") && view.contains(document.activeElement) || EINGABEN.some(([e, v]) => view.contains(e) && wert(e) !== v);
+function seiteZurueck(view, m) {
+  klappen(view).forEach(([k, d]) => { if (m.auf.has(k) && d.open !== m.auf.get(k)) d.open = m.auf.get(k); });
+  if (Math.abs(window.scrollY - m.y) > 1) window.scrollTo(0, m.y);
+}
+/* ---------- Lesestelle ----------
+   Jede neue Seite beginnt oben. Wer zurückgeht (Zurück-Taste, „← Fächer“, eine Aufgabe schließen), landet wieder dort, wo er war –
+   auch wenn das iPad die App im Hintergrund ganz geschlossen hat. */
+const STELLEN = new Map();   // Adresse → zuletzt gelesene Höhe
+let NAV_ZURUECK = false;
+try { history.scrollRestoration = "manual"; } catch (e) {}
+{ const s = lsGet("lc_stelle", null); if (s && Date.now() - s.t < 3 * 36e5) STELLEN.set(s.h, s.y); }
+window.addEventListener("scroll", () => { if (STATE.loaded) STELLEN.set(LAST_URL, window.scrollY); }, { passive: true });   // LAST_URL: die gezeichnete Seite – die Adresse kann schon die nächste sein
+const stelleSichern = () => { if (STATE.loaded) lsSet("lc_stelle", { h: location.hash, y: Math.round(window.scrollY), t: Date.now() }); };
+window.addEventListener("pagehide", stelleSichern);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") stelleSichern(); });
+document.addEventListener("click", e => { NAV_ZURUECK = !!(e.target.closest && e.target.closest("a.backlink,a[data-zurueck]")); }, true);
+/** Von … nach …: dieselbe Seite mit weniger Angaben, z. B. #/training/x?a=i3 → #/training/x */
+function istZurueck(von, nach) {
+  const [a, qa] = von.split("?"), [b, qb] = nach.split("?"); if (a !== b || !qa) return false;
+  const v = new URLSearchParams(qa), n = [...new URLSearchParams(qb || "")]; return n.length < [...v].length && n.every(([k, w]) => v.get(k) === w);
+}
 function skeleton() { return '<div class="page"><div class="skel h1"></div><div class="skel p"></div><div class="grid main-aside"><div class="skel blk" style="height:260px"></div><div class="skel blk" style="height:260px"></div></div><div class="skel blk"></div></div>'; }
-function route() {
+function route(o) {
   parseRoute();
   let name = ROUTE.name;
   if (STATE.needAuth) name = "auth";
-  renderNav(name === "auth" ? "" : name); document.body.classList.remove("focus");
+  renderNav(name === "auth" ? "" : name);
   document.title = (name === "dashboard" || name === "auth" ? "" : TITLES[name] + " · ") + "Lern-Cockpit";
   const view = document.getElementById("view");
   const needs = !["ernaehrung", "info", "auth"].includes(name);
-  if (needs && !STATE.loaded) { view.innerHTML = STATE.error ? '<div class="page narrow"><div class="card" style="margin-top:var(--s9)">' + emptyState("info", "Keine Verbindung", "Der Speicher ist gerade nicht erreichbar und auf diesem Gerät gibt es noch keinen gespeicherten Stand.<br><span class=\"t-cap\">" + esc(STATE.error) + "</span>", '<button class="btn primary sm" onclick="init()">Erneut versuchen</button>') + '</div></div>' : skeleton(); return; }
-  document.onkeydown = null;
+  if (needs && !STATE.loaded) { document.body.classList.remove("focus"); LAST_HTML = ""; view.innerHTML = STATE.error ? '<div class="page narrow"><div class="card" style="margin-top:var(--s9)">' + emptyState("info", "Keine Verbindung", "Der Speicher ist gerade nicht erreichbar und auf diesem Gerät gibt es noch keinen gespeicherten Stand.<br><span class=\"t-cap\">" + esc(STATE.error) + "</span>", '<button class="btn primary sm" onclick="init()">Erneut versuchen</button>') + '</div></div>' : skeleton(); return; }
   const focus = name === "auth" || name === "buch" || (name === "training" && !!ROUTE.query.a) || (name === "trainer" && ROUTE.sub === "session");
-  const key = name + "/" + ROUTE.sub; const enter = key !== LAST_KEY; LAST_KEY = key;
+  const key = name + "/" + ROUTE.sub, enter = key !== LAST_KEY, still = !!(o && o.still) && !enter; LAST_KEY = key;
+  ROUTE.neu = !still && (enter || location.hash !== LAST_URL);   // neu = andere Seite geöffnet (auch ?a=…), nicht nur neu gezeichnet
+  // Einträge im Verlauf, die schon einmal offen waren, tragen eine Marke → so ist „zurück“ zu erkennen
+  const zurueck = ROUTE.neu && (NAV_ZURUECK || !!(history.state && history.state.lc) || istZurueck(LAST_URL, location.hash)); LAST_URL = location.hash; NAV_ZURUECK = false;
+  if (!(history.state && history.state.lc)) try { history.replaceState({ lc: 1 }, ""); } catch (e) {}
+  let merk = null;
   try {
     let html = V[name]();
     if (!OWN_HEADER.includes(name)) html = pageHead(TITLES[name], { sub: SUBTITLES[name] }) + html;
+    if (still && view.firstElementChild && (html === LAST_HTML || angefangen(view))) { sessTick(); return; }
+    if (still) merk = seiteMerken(view);
+    document.onkeydown = null; document.body.classList.remove("focus"); LAST_HTML = html;
     view.innerHTML = focus ? html : '<div class="page' + (enter ? " enter" : "") + '">' + html + '</div>';
-  } catch (e) { view.innerHTML = '<div class="page"><div class="card">' + emptyState("info", "Anzeigefehler", esc(e.message)) + '</div></div>'; console.error(e); return; }
+  } catch (e) { LAST_HTML = ""; document.body.classList.remove("focus"); view.innerHTML = '<div class="page"><div class="card">' + emptyState("info", "Anzeigefehler", esc(e.message)) + '</div></div>'; console.error(e); return; }
+  if (ROUTE.neu && !ROUTE.query.keep) window.scrollTo(0, zurueck && STELLEN.get(location.hash) || 0);
   try { bindPage(name); } catch (e) { console.error(e); }
   sessTick();
-  if (enter && !ROUTE.query.keep) window.scrollTo({ top: 0 });
+  if (merk) seiteZurueck(view, merk);
+  EINGABEN = eingaben(view); if (typeof RECHNER !== "undefined") RECHNER.sync();
+  lesFuss();
+  if (NEUE_VERSION) neuLaden();
+}
+/** Übungen: Die Leiste unten ist je nach Lösung verschieden hoch. Der Inhalt bekommt genau so viel Platz darunter,
+    und die Erklärung nach einem Fehler rückt ins Bild, statt hinter der Leiste zu verschwinden. */
+function lesFuss() {
+  const f = document.querySelector(".les .les-foot"); if (!f) return;
+  const l = f.closest(".les"), h = f.offsetHeight, w = l.querySelector(".mk-warum"); l.style.setProperty("--fuss", h + "px");
+  if (w) { const r = w.getBoundingClientRect(), zuTief = r.bottom + 12 - (innerHeight - h); if (zuTief > 0) window.scrollBy(0, Math.min(zuTief, Math.max(0, r.top - 70))); }
 }
 function bindPage(name) {
   const b = { auth: bindAuth, dashboard: bindDashboard, aufgaben: bindAufgaben, lernplan: bindLernplan, noten: bindNoten, vokabeln: bindVokabeln, stundenplan: bindStundenplan, info: bindInfo, trainer: bindTrainer, material: bindMaterial, spiele: bindSpiele, extrem: bindExtrem, klausur: bindKlausur, lektion: bindLektion, drill: bindDrill, mathe: bindMathe, fach: bindFach, fehler: bindFehler, kurs: bindKurs, buch: bindBuch, training: bindTraining, gemerkt: bindGemerkt, ki: bindKI, einstellungen: bindEinstellungen, fortschritt: bindMotivation, wiederholung: bindWiederholung }[name];
@@ -500,7 +608,8 @@ function bindPage(name) {
 }
 window.addEventListener("hashchange", () => { closeModal(); const prev = ROUTE.name + "/" + ROUTE.sub; parseRoute(); if (ROUTE.name + "/" + ROUTE.sub !== prev) VOK_FILTER = ""; route(); });
 window.addEventListener("resize", debounce(() => { if (ROUTE.name === "stundenplan") route(); }, 200));
-Api.on("outbox", () => { if (!document.getElementById("mbg") && !document.body.classList.contains("focus") && ["dashboard", "vokabeln", "trainer"].includes(ROUTE.name)) { const n = document.querySelector("#view .notice"); if (n || Api.pending === 0) route(); } });
+Api.on("outbox", () => { if (!document.getElementById("mbg") && !document.body.classList.contains("focus") && ["dashboard", "vokabeln", "trainer"].includes(ROUTE.name)) { const n = document.querySelector("#view .notice"); if (n || Api.pending === 0) route({ still: true }); } });
+Api.on("offen", n => { if (STATE.loaded && !document.getElementById("mbg") && ["dashboard", "vokabeln", "trainer"].includes(ROUTE.name) && !document.body.classList.contains("focus") && (SP.weg && n || document.querySelector("#view .notice"))) route({ still: true }); if (NEUE_VERSION) neuLaden(); });
 Api.on("auth", s => {
   if (s || STATE.open || STATE.engine !== "ready" || STATE.needAuth) return;
   if (Api.hasAccess()) { init(true); return; }   // Sitzung abgelaufen → mit dem Zugangslink neu anmelden
@@ -510,16 +619,43 @@ Api.on("auth", s => {
 /* =====================================================================
    START
    ===================================================================== */
+/**
+ * Alles vom Server holen und einsetzen. Ändert man währenddessen hier etwas, wäre das Geladene schon wieder alt: Dann bleibt der Stand
+ * auf dem Bildschirm, und es wird neu geholt. null = dreimal dazwischengekommen, später noch einmal.
+ * zwingend = auch laden, wenn sich etwas nicht abgeben lässt
+ */
+async function ladeAlles(zwingend) {
+  const da = STATE.engine === "ready", leer = !STATE.loaded;   // leer: Es steht noch nichts da, also kann auch nichts zurückspringen
+  for (let i = 0; i < 3; i++) {
+    // Erst abgeben, was hier noch liegt, dann holen. Nach langem Lernen ohne Netz dauert das: warten, solange es weniger wird
+    let rest; do { rest = Api.pending; await Promise.race([Promise.all([Api.idle(), Api.flush()]), new Promise(r => setTimeout(r, leer ? 5000 : 20000))]); } while (!leer && Api.pending && Api.pending < rest);
+    if (Api.pending && !zwingend) return null;
+    const nr = Api.nr, frisch = () => leer || Api.nr === nr;
+    const [a, b, remote] = await Promise.all([loadAll(frisch), da ? loadEngine(frisch) : true,
+      da ? Api.get("training_sessions", "select=id,status,state,updated_at&status=in.(active,paused)&order=updated_at.desc&limit=1").then(r => r && r[0] || null).catch(() => null) : null]);
+    if (a && b) return { remote };
+  }
+  return null;
+}
 async function init(silent) {
   const redirect = Api.handleRedirect();
   if (redirect && redirect.error) toast("Link ungültig oder abgelaufen: " + redirect.error, true);
   if (redirect && redirect.type === "recovery") { STATE.engine = "ready"; STATE.needAuth = true; AUTH_MODE = "newpw"; STATE.loaded = true; route(); return; }
-  if (!silent) { STATE.loaded = false; route(); }
+  // App gerade geöffnet: sofort den letzten Stand von diesem Gerät zeigen, das Neueste kommt im Hintergrund nach
+  let steht = STATE.loaded && !STATE.needAuth && !STATE.error, anders = false;
+  if (!steht) {
+    const snap = STATE.needAuth ? null : Api.loadSnapshot();
+    if (snap && Date.now() - snap.at < 14 * 864e5) { try { restoreSnap(snap); STATE.open = Api.isOpen; STATE.loaded = steht = true; } catch (e) { console.warn("Offline-Stand", e); } }
+    if (!steht) STATE.loaded = false;
+    if (!silent || steht) route();
+  }
+  SYNCING = true;
   try {
     let version = 0;
     try { version = await Api.rpc("lern_engine_version"); }
-    catch (e) { if (e.network) throw e; version = 0; }
+    catch (e) { if (e.network || e.retryable) throw e; version = 0; }
     STATE.engine = version >= 3 ? "ready" : "missing"; STATE.engineVersion = version;
+    if (STATE.offline) { STATE.offline = false; if (document.querySelector("#view .notice")) route({ still: true }); }   // Der Server antwortet wieder: „… Änderungen werden synchronisiert“ statt „Offline“
     // Ab Version 5 (Migration 005) gibt es keine Anmeldung mehr: alle Zugriffe laufen ohne Konto
     STATE.open = version >= 5; Api.setOpen(STATE.open);
     if (STATE.open && Api.session) Api.dropSession();
@@ -531,29 +667,30 @@ async function init(silent) {
     if (STATE.engine === "ready" && !STATE.open && !Api.session) { STATE.needAuth = true; STATE.loaded = true; route(); return; }
     STATE.needAuth = false;
     if (STATE.engine === "ready" && !STATE.open) { try { const c = await Api.rpc("claim_legacy_data"); if (c && Object.keys(c).length && !c.skipped) console.info("Altdaten übernommen", c); } catch (e) { console.warn("Übernahme", e); } }
-    await loadAll();
-    if (STATE.engine === "ready") {
-      await loadEngine(); await normalizeEngine();
-      const remote = await Api.get("training_sessions", "select=id,status,state,updated_at&status=in.(active,paused)&order=updated_at.desc&limit=1").then(r => r && r[0] || null).catch(() => null);
-      reconcileSession(remote);
-    }
-    STATE.syncedAt = Date.now();
+    let geholt = await ladeAlles(!steht); if (!geholt && Api.pending) geholt = await ladeAlles(true);   // etwas lässt sich nicht abgeben: trotzdem das Neueste zeigen
+    if (geholt && STATE.engine === "ready") { await normalizeEngine(); anders = reconcileSession(geholt.remote) && ROUTE.name === "trainer" && ROUTE.sub === "session"; }
+    if (geholt) STATE.syncedAt = Date.now(); if (!geholt || Api.pending) setTimeout(() => refreshData("nachholen"), 20000);
     STATE.loaded = true; STATE.error = null; STATE.offline = false;
     saveSnap();
-    Api.flush();
+    Api.flush(); spNachreichen();
   } catch (e) {
-    const snap = Api.loadSnapshot();
-    if (e.network && snap) { restoreSnap(snap); STATE.open = Api.isOpen; STATE.offline = true; STATE.loaded = true; STATE.error = null; }
-    else if (e.status === 401 && STATE.engine === "ready" && !STATE.open) { STATE.needAuth = true; STATE.loaded = true; }
+    const snap = !steht && (e.network || e.retryable) ? Api.loadSnapshot() : null;
+    if (e.status === 401 && STATE.engine === "ready" && !STATE.open) { STATE.needAuth = true; STATE.loaded = true; }
+    else if (steht || snap) { if (snap) restoreSnap(snap); STATE.open = Api.isOpen; STATE.offline = true; STATE.loaded = true; STATE.error = null; if (!e.network && !e.retryable) console.error(e); }
     else { STATE.error = e && e.message ? e.message : String(e); STATE.loaded = false; }
-  }
-  route(); setTimeout(checkReminders, 1500);
-  if (STATE.loaded && !STATE.error && !STATE.needAuth && typeof runContentPacks === "function") runContentPacks().catch(e => console.warn("Pakete", e));
+  } finally { SYNCING = false; }
+  route({ still: (steht || !!silent) && !anders }); setTimeout(checkReminders, 1500);   // anders: Die offene Übung ging auf einem anderen Gerät weiter
+  if (STATE.loaded && !STATE.offline && !STATE.error && !STATE.needAuth && typeof runContentPacks === "function") runContentPacks().catch(e => console.warn("Pakete", e));
 }
 window.init = init;
-const SNAP_KEYS = ["hw", "kl", "vo", "news", "noten", "log", "settings", "termine", "aend", "v2", "dbReady", "engine"];
-function saveSnap() { if (!STATE.loaded || STATE.offline || (!Api.session && !STATE.open)) return; const d = { es: ES }; SNAP_KEYS.forEach(k => d[k] = STATE[k]); Api.saveSnapshot(d); }
-function restoreSnap(s) { const d = s.data; SNAP_KEYS.forEach(k => { if (d[k] !== undefined) STATE[k] = d[k]; }); Object.assign(ES, d.es || {}); STATE.snapshotAt = s.at; bump(); }
+const SNAP_KEYS = ["hw", "kl", "klHidden", "vo", "news", "noten", "log", "settings", "kursAt", "termine", "aend", "v2", "dbReady", "engine", "engineVersion"];
+/* Lange Listen platzsparend ablegen: Feldnamen einmal statt in jeder Zeile. Der Gerätespeicher fasst nur rund 5 MB, und dort liegen
+   auch angefangene Aufgaben – ist er voll, geht deren Zwischenstand verloren. */
+const snapPacken = l => { if (!Array.isArray(l) || l.length < 30) return l; const f = [...new Set(l.flatMap(Object.keys))]; return { _f: f, _z: l.map(x => f.map(k => x[k])) }; };
+const snapAus = p => p && p._f ? p._z.map(z => { const x = {}; p._f.forEach((k, i) => { if (z[i] !== undefined) x[k] = z[i]; }); return x; }) : p;
+/* Auch ohne Netz: Wird die App im Bus geschlossen, steht beim nächsten Öffnen das Gelernte da und nicht der Stand von vorher */
+function saveSnap() { if (!STATE.loaded || (!Api.session && !STATE.open)) return; const d = { es: {} }; Object.keys(ES).forEach(k => d.es[k] = snapPacken(ES[k])); SNAP_KEYS.forEach(k => d[k] = snapPacken(STATE[k])); Api.saveSnapshot(d, STATE.syncedAt || STATE.snapshotAt); }
+function restoreSnap(s) { const d = s.data; SNAP_KEYS.forEach(k => { if (d[k] !== undefined) STATE[k] = snapAus(d[k]); }); Object.keys(d.es || {}).forEach(k => { ES[k] = snapAus(d.es[k]); }); if (STATE.v2 && STATE.v2.einstellungen) spGeladen(STATE.settings); STATE.snapshotAt = s.at; bump(); }
 let SNAP_VER = -1; setInterval(() => { if (SNAP_VER !== ES_VER) { SNAP_VER = ES_VER; saveSnap(); } }, 30000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") saveSnap(); });
 window.addEventListener("online", () => { if (STATE.offline) init(true); });
@@ -561,23 +698,20 @@ window.addEventListener("online", () => { if (STATE.offline) init(true); });
 /* ---------------- Geräte-Abgleich ----------------
    Alle Lerndaten liegen in Supabase. Damit Handy und Laptop denselben Stand
    zeigen, wird beim Zurückkehren zur App und regelmäßig im Vordergrund neu
-   geladen – nur, wenn nichts mehr auf dem Weg zum Server ist. */
+   geladen – nur, wenn nichts mehr auf dem Weg zum Server ist. Neu gezeichnet
+   wird nur, was sich wirklich geändert hat (route({ still: true })). */
 let SYNCING = false, hiddenAt = 0;
 async function refreshData(reason) {
   if (SYNCING || !STATE.loaded || STATE.offline || STATE.needAuth || STATE.engine !== "ready" || (!Api.session && !STATE.open)) return;
   SYNCING = true;
   try {
-    await Api.idle(); if (Api.pending) return;
-    const before = ES_VER;
-    const [_, __, remote] = await Promise.all([loadAll(), loadEngine(),
-      Api.get("training_sessions", "select=id,status,state,updated_at&status=in.(active,paused)&order=updated_at.desc&limit=1").then(r => r && r[0] || null).catch(() => null)]);
-    if (ES_VER - before > 1 || Api.pending) { setTimeout(() => refreshData("nachholen"), 3000); return; }   // währenddessen lokal geändert → gleich noch einmal
-    const changed = reconcileSession(remote);
+    const geholt = await ladeAlles(); if (!geholt) { if (!Api.pending) setTimeout(() => refreshData("nachholen"), 20000); return; }
+    const changed = reconcileSession(geholt.remote);
     STATE.syncedAt = Date.now(); bump(); saveSnap();
     const typing = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
     const inSession = ROUTE.name === "trainer" && ROUTE.sub === "session";
     if (inSession) { if (changed) route(); }
-    else if (!document.getElementById("mbg") && !typing) route();
+    else if (!document.getElementById("mbg") && !typing) route({ still: true });
   } catch (e) { if (!e.network) console.warn("Abgleich", reason, e); }
   finally { SYNCING = false; }
 }
@@ -586,5 +720,5 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") { hiddenAt = Date.now(); if (TS) tsSync(); }
   else if (hiddenAt && Date.now() - hiddenAt > 15000 && Date.now() - hiddenAt < 10 * 60000) refreshData("zurück");   // länger weg: init() lädt ohnehin neu
 });
-setInterval(() => { if (document.visibilityState === "visible") refreshData("regelmäßig"); }, 120000);
+setInterval(() => { if (document.visibilityState !== "visible") return; if (STATE.offline && navigator.onLine !== false && !SYNCING) init(true); else refreshData("regelmäßig"); }, 120000);
 init();

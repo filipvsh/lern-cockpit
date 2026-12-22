@@ -28,7 +28,7 @@ const guessLangCode = name => Engine.guessLanguage(name) || "de";
 
 /* ---------------- Laden ---------------- */
 const SINCE_DAYS = 180;
-async function loadEngine() {
+async function loadEngine(frisch) {
   const since = new Date(Date.now() - SINCE_DAYS * 864e5).toISOString();
   const [subjects, collections, topics, subtopics, exercises, events, sessions, profile] = await Promise.all([
     Api.getAll("subjects", "select=*&order=name.asc"),
@@ -42,8 +42,9 @@ async function loadEngine() {
   ]);
   // Material (Migration 006) – fehlt die Tabelle noch, bleibt die Liste leer
   const docs = (STATE.engineVersion || 0) >= 6 ? await Api.getAll("dokumente", "select=*&order=created_at.desc").catch(() => []) : [];
-  Object.assign(ES, { subjects, collections, topics, subtopics, exercises, events, sessions, profile, docs });
-  bump();
+  if (frisch && !frisch()) return false;
+  Object.assign(ES, { subjects: behalte(ES.subjects, subjects), collections: behalte(ES.collections, collections), topics: behalte(ES.topics, topics), subtopics: behalte(ES.subtopics, subtopics), exercises: behalte(ES.exercises, exercises), events, sessions, profile, docs: behalte(ES.docs, docs) });
+  bump(); return true;
 }
 const normVO = r => ({
   id: r.id, begriff: r.begriff || "", bedeutung: r.bedeutung || "", sprache: r.sprache || "", level: r.level || 0, next: r.next || "",
@@ -208,7 +209,9 @@ function minutesTodayFor(pred) {
 }
 function priorities() {
   return memo("prio", () => Engine.prioritize({
-    now: Date.now(), subtopics: ES.subtopics, topicById, examById: id => klById(id),
+    now: Date.now(), topicById, examById: id => klById(id),
+    // Schon geschrieben, oder es gibt einen Kurs zur Klausur (dann übt Filip damit) → keine Einzelthemen mehr vorschlagen
+    subtopics: ES.subtopics.filter(st => { const ex = examOfSub(st); return !ex || !(klDone(ex.id) || kursZu(ex)); }),
     masteryOf: id => masteryOf(id), minutesToday: id => minutesTodayFor(s => s.subtopic_id === id)
   }));
 }
@@ -228,6 +231,21 @@ function newToday(colIds) {
   return ES.events.filter(e => e.vocab_id && e.detail && e.detail.fresh && isoLocal(new Date(e.created_at)) === t && (!colIds || colIds.includes((cardById(e.vocab_id) || {}).collection_id))).length;
 }
 const newLeftToday = () => Math.max(0, NEW_PER_DAY - newToday());
+/* Tagespaket: Hat sich viel angestaut, sind jeden Tag 20 Wiederholungen dran – dann ist Schluss für heute. Neue Wörter kommen
+   erst wieder dazu, wenn der Berg weg ist. So gibt es jeden Tag ein Ziel, das man schaffen kann. */
+const VOK_PAKET = 20;
+function vocabPaket(pool) {
+  const s = dayStatus(pool), ids = new Set(pool.map(v => String(v.id))), t = todayISO();
+  const heute = new Set(ES.events.filter(e => e.vocab_id && ids.has(String(e.vocab_id)) && isoLocal(new Date(e.created_at)) === t).map(e => String(e.vocab_id))).size;
+  const voll = s.due > VOK_PAKET || (heute > 0 && heute + s.due > VOK_PAKET);   // gestaut
+  const rest = voll ? Math.max(0, VOK_PAKET - heute) : s.open;
+  return { due: s.due, fresh: s.fresh, heute, gestaut: voll, rest, done: rest === 0 };
+}
+/** Karten für den Punkt „Vokabeln“ im Tagesplan: ohne die Sammlungen, die ein Vokabeltest oder eine nahe Klausur selbst einplant */
+function planCards() {
+  const eigen = new Set(upcomingKL().filter(k => isVocabTest(k) ? upcomingTests().includes(k) : daysUntil(k.datum) <= KLAUSUR_HORIZON).flatMap(k => linkedCollections(k).map(c => c.id)));
+  const focus = focusCollections(); return activeCards().filter(v => !eigen.has(v.collection_id) && (!focus || focus.includes(v.collection_id)));
+}
 const cardById = id => STATE.vo.find(v => String(v.id) === String(id));
 /** pool: Karten-Auswahl (Sammlung o. ä.) → was heute noch offen ist */
 function dayStatus(pool) {
@@ -276,15 +294,13 @@ function todayPlan(forceNew) {
   let plan = forceNew ? null : lsGet(key, null);
   // neu berechnen, sobald neue Themen/Prüfungen/Sammlungen dazukommen (z. B. nach dem Themen-Assistenten)
   const sig = ES.subtopics.length + ":" + upcomingKL().length + ":" + ES.collections.length;
-  if (!plan || plan.v !== 4 || plan.sig !== sig) {
-    // Sammlungen eines anstehenden Vokabeltests plant der Test selbst
-    const tcols = new Set(upcomingTests().flatMap(k => linkedCollections(k).map(c => c.id)));
-    const focus = focusCollections(); const fresh = Math.min(newLeftToday(), activeCards().filter(v => Engine.isNew(v) && !tcols.has(v.collection_id) && (!focus || focus.includes(v.collection_id))).length);
-    const p = Engine.dailyPlan({ budgetMin: budgetMinutes(), vocabDue: vocabDue().filter(x => !tcols.has(x.id)), vocabNew: fresh, priorities: priorities(), troubleCount: troubleCards().length + troubleExercises().length });
-    plan = { v: 4, sig, budget: p.budget, items: p.items.map(i => ({ key: i.key, kind: i.kind, minutes: i.minutes, title: i.title, sub: i.sub, reasons: i.reasons, subtopic_id: i.ref ? i.ref.subtopic.id : null })) };
+  if (!plan || plan.v !== 5 || plan.sig !== sig) {
+    const cards = planCards(), cols = new Set(cards.map(v => v.collection_id)), fresh = Math.min(newLeftToday(), cards.filter(Engine.isNew).length);
+    const p = Engine.dailyPlan({ budgetMin: budgetMinutes(), vocabDue: vocabDue().filter(x => cols.has(x.id)), vocabNew: fresh, priorities: priorities(), troubleCount: troubleCards().length + troubleExercises().length });
+    plan = { v: 5, sig, budget: p.budget, items: p.items.map(i => ({ key: i.key, kind: i.kind, minutes: i.minutes, title: i.title, sub: i.sub, reasons: i.reasons, subtopic_id: i.ref ? i.ref.subtopic.id : null })) };
     lsSet(key, plan);
   }
-  // Auftrag für heute: Themen festlegen → Vokabeltests → Probeklausur/Nacharbeiten/Vortag → Rest.
+  // Auftrag für heute: was in den nächsten 3 Tagen geschrieben wird → Themen festlegen → Vokabeltests → übrige Klausuren → Rest.
   // Live berechnet (nicht im Tages-Cache), damit erledigte Schritte sofort abgehakt sind.
   const exams = upcomingKL().filter(k => !isVocabTest(k));
   const examItems = exams.flatMap(examMissionItems);
@@ -293,19 +309,23 @@ function todayPlan(forceNew) {
   // Am Tag der Probeklausur und am Vortag keine zusätzlichen Einzelthemen derselben Klausur
   const busy = new Set(phase.filter(i => i.kind === "mock" || i.kind === "final").map(i => String(i.exam_id)));
   const rest = plan.items.filter(i => i.kind !== "test" && !(i.kind === "subtopic" && busy.has(String((examOfSub(subById(i.subtopic_id)) || {}).id))));
-  plan = Object.assign({}, plan, { items: setup.concat(tests, phase, rest) });
+  const tage = i => i.exam_id == null ? 99 : daysUntil(klById(i.exam_id).datum), nah = i => tage(i) <= 3;
+  const alle = setup.concat(tests, phase), vorn = alle.filter(nah).map((i, n) => ({ i, n })).sort((a, b) => tage(a.i) - tage(b.i) || a.n - b.n).map(x => x.i);
+  // Am Abend vor einer Klausur und am Klausurtag zählt nur sie: Alles, was warten kann, wartet bis danach
+  const abend = exams.some(k => daysUntil(k.datum) <= 1);
+  plan = Object.assign({}, plan, { items: abend ? vorn : vorn.concat(alle.filter(i => !nah(i)), rest) });
   // Reihenfolge bleibt stabil; Begründungen und Fortschritt sind immer aktuell
   const prio = priorities();
   plan.items.forEach(i => {
     if (i.kind === "subtopic") { const p = prio.find(x => x.subtopic.id === i.subtopic_id); const st = subById(i.subtopic_id); if (p) i.reasons = p.reasons; if (st) i.title = st.title; }
-    if (["test", "testsetup", "probe", "setup", "mock", "review", "final"].includes(i.kind)) return;
+    if (i.exam_id != null) return;   // Schritte zu Klausur und Vokabeltest kennen ihren Stand selbst
     i.doneMin = i.kind === "vocab" ? minutesTodayFor(s => s.mode === "vocab" && s.status === "completed" && s.exam_id == null)
       : i.kind === "errors" ? minutesTodayFor(s => s.mode === "errors")
       : minutesTodayFor(s => s.subtopic_id === i.subtopic_id);
     if (i.kind === "vocab") {
-      // erledigt = nichts mehr fällig und Tageskontingent neuer Wörter genutzt (wie „Fertig für heute“)
-      const tcols = new Set(upcomingTests().flatMap(k => linkedCollections(k).map(c => c.id)));
-      i.done = dayStatus(activeCards().filter(v => !tcols.has(v.collection_id))).done;
+      // erledigt = nichts mehr fällig und Tageskontingent neuer Wörter genutzt, bei einem Berg: das Tagespaket geschafft
+      const p = vocabPaket(planCards()); i.done = p.done;
+      if (p.gestaut) { i.title = p.rest ? plural(p.rest, "fällige Vokabel", "fällige Vokabeln") : VOK_PAKET + " Vokabeln wiederholt"; i.sub = "Dein Paket für heute, danach ist Schluss"; i.minutes = Math.max(4, Math.ceil(VOK_PAKET * 0.4)); i.paket = p.rest; }
       if (i.done) i.doneMin = Math.max(i.doneMin, i.minutes);
     } else i.done = i.doneMin >= i.minutes * 0.8;
   });
@@ -326,11 +346,89 @@ function roadmapOf(k) {
 }
 const weakestSubs = (k, n) => subsOfExam(k.id).map(s => ({ s, m: masteryOf(s.id).score })).sort((a, b) => (a.m == null ? -1 : a.m) - (b.m == null ? -1 : b.m)).slice(0, n || 2).map(x => x.s);
 const mockMinutes = k => Math.min(k.dauer || 90, 135);
-/** Schritte einer Klausur für heute (Themen festlegen, Probeklausur, Nacharbeiten, Vortag) */
+/** Kurs aus der Datenbank, der genau für diese Klausur gebaut wurde, sonst null */
+function kursZu(k) { const c = k && typeof kursOfFach === "function" && typeof TR !== "undefined" ? kursOfFach(k.fach, k.id) : null; return c && c.db && String(c.klausur_id || "") === String(k.id) ? c : null; }
+/** Tag der Klausur zu einem Kurs: der Termin in der App (der kann verlegt werden), sonst der aus dem Kurs */
+const kursDatum = c => { const k = c.klausur_id && klById(c.klausur_id); return (k && k.datum) || c.datum || ""; };
+/** In der App verlegt? Dann wandern die festen Tage im Kurs mit: Der letzte Tag im Lernplan bleibt der Klausurtag */
+const kursVersatz = c => { const p = c.plan || [], alt = p.length ? p[p.length - 1].d : c.datum, neu = kursDatum(c); return alt && neu && alt !== neu ? Math.round((new Date(neu + "T12:00:00") - new Date(alt + "T12:00:00")) / 864e5) : 0; };
+const kursTag = (c, iso) => { const n = iso ? kursVersatz(c) : 0; return n ? addDays(iso, n) : iso; };
+const kursPlan = c => { const n = kursVersatz(c), p = c.plan || []; return n ? p.map(x => Object.assign({}, x, { d: addDays(x.d, n), title: String(x.title || "").replace(/^(Montag|Dienstag|Mittwoch|Donnerstag|Freitag|Samstag|Sonntag)\s*[:,]\s*/, "") })) : p; };
+/** Klausurtraining zu dieser Klausur, sonst null */
+const trainingOf = k => { const c = kursZu(k); return c && TR.has(c) ? c : null; };
+/** Beginn der Klausur: die eingetragene Uhrzeit, bei „5.–6. Stunde“ der Anfang der Stunde, sonst "" */
+const klZeit = k => { const u = String(k.uhrzeit || "").trim(); if (/\d[:.]\d\d/.test(u)) return /uhr/i.test(u) ? u : u + " Uhr"; const t = klSlot(k); return t ? SLOTS[t.s][0] + " Uhr" : u; };
+/** Worum geht es? Mit Lernkurs dessen Titel (das alte Feld „Thema“ passt dann oft nicht mehr) */
+const klName = k => { const c = kursZu(k); return c && c.title ? c.title : klTitle(k); };
+/** Wie weit bin ich? Mit Klausurtraining zählen dessen Aufgaben, sonst die Themen → { pct | null, text } */
+function klStand(k) {
+  const c = trainingOf(k); if (c) { const s = trStat(c); return { pct: Math.round(s.ok / s.n * 100), text: s.ok + " von " + s.n + " Aufgaben sitzen" }; }
+  const r = readinessOf(k), p = r && r.score != null ? r.score : null; return { pct: p, text: p == null ? "" : p + " % bereit" };
+}
+/** Fahrplan bis zur Klausur → [{ date, bis, label, sub, state }]. Gibt es einen Kurs mit Lernplan, gilt der. Gleiche Tage hintereinander
+    werden zu einer Zeile zusammengefasst („25.12. bis 02.01.“). */
+function fahrplanOf(k) {
+  const t = todayISO(), c = kursZu(k), out = [];
+  const tage = c && kursPlan(c).some(p => p.d >= t) ? kursPlan(c).filter(p => p.d >= t).map(p => ({ date: p.d, label: p.title, sub: p.tasks.map(x => String(x.t).replace(/\*\*/g, "")).join(" · ") }))
+    : roadmapOf(k).map(s => ({ date: addDays(t, s.day), label: s.label, sub: s.sub }));
+  tage.forEach(x => { const v = out[out.length - 1]; if (v && v.date !== t && v.label === x.label && v.sub === x.sub && addDays(v.bis, 1) === x.date) v.bis = x.date; else out.push({ date: x.date, bis: x.date, label: x.label, sub: x.sub, state: x.date === t ? "now" : "future" }); });
+  return out;
+}
+/* Schritte, deren Stand die App nicht selbst messen kann (Merkblatt lesen, Lernplan-Tag), hakt Filip ab; „Später“ lässt einen
+   Schritt bis zu einem Tag ruhen. einstellungen.plan_merk = { "<Schritt>": { s: "fertig" | "spaeter", bis: "JJJJ-MM-TT" } } */
+const planMerk = () => setting("plan_merk", {}) || {};
+const planFertig = key => { const x = planMerk()[key]; return !!x && x.s === "fertig" && x.bis === todayISO(); };
+const planRuht = key => { const x = planMerk()[key]; return !!x && x.s === "spaeter" && x.bis > todayISO(); };
+function planSetzen(key, s, bis) {
+  const t = todayISO(), m = {}; Object.entries(planMerk()).forEach(([k, x]) => { if (x && x.bis >= t) m[k] = x; });   // Altes fällt weg
+  m[key] = { s, bis: bis || t }; return setSetting("plan_merk", m);
+}
+/** Was am Klausurtag in die Tasche muss: eigene Liste, sonst die Zeile „Einpacken: …“ aus dem Lernplan des Kurses, sonst je Fach */
+function mitListe(k) {
+  if (k.mitnehmen.length) return k.mitnehmen;
+  const c = kursZu(k), z = c && (c.plan || []).flatMap(p => p.tasks || []).map(t => /^Einpacken:\s*(.+)$/.exec(String(t.t || ""))).find(Boolean);
+  return (z ? z[1].replace(/\.$/, "").split(/,\s*/) : MITNEHMEN_DEFAULT[k.fach] || ["Stifte", "Wasser"]).map((t, i) => ({ id: "m" + i, text: t.charAt(0).toUpperCase() + t.slice(1), done: false }));
+}
+/** Klausurtraining heute: die Blöcke bis heute, am Vorabend alles, was noch offen ist */
+function trainingItem(k, c, base) {
+  const d = daysUntil(k.datum), t = todayISO(), dran = trListe(c).filter(e => !e.spaeter && (d <= 1 || !e.x.b.tag || kursTag(c, e.x.b.tag) <= t)), s = trStat(c), nx = dran[0];
+  if (!nx) return base("training", 10, s.ok === s.n ? "Klausurtraining geschafft" : "Klausurtraining für heute geschafft", s.ok + " von " + s.n + " Aufgaben sitzen", [], true);
+  return Object.assign(base("training", nx.x.a.min, "Aufgabe " + nx.x.nr + ": " + nx.x.a.titel, s.ok + " von " + s.n + " Aufgaben sitzen" + (d === 1 && new Date().getHours() >= 21 ? " · nur, wenn du noch fit bist" : ""), [trWarum(c, nx)].filter(Boolean), false), { task: nx.x.a.id });
+}
+const EXAM_NEW = 8;   // neue Klausur-Wörter am Tag
+/** Tagespaket der Wörter, die mit der Klausur verknüpft sind: 8 neue und was fällig ist, zusammen aber nur so viel, wie in eine Runde
+    passt. Genau das kündigt der Schritt im Tagesplan an, übt die Runde und zählt die Zusammenfassung. */
+function examPaket(k) {
+  const words = examVocab(k), ids = new Set(words.map(v => String(v.id))), t = todayISO(), now = Date.now(), left = words.filter(Engine.isNew).length, due = words.filter(v => Engine.isDue(v, now)).length;
+  const ev = ES.events.filter(e => e.vocab_id && ids.has(String(e.vocab_id)) && isoLocal(new Date(e.created_at)) === t), heute = new Set(ev.map(e => String(e.vocab_id))).size;
+  const fresh = Math.min(left, Math.max(0, EXAM_NEW - ev.filter(e => e.detail && e.detail.fresh).length)), alt = Math.min(due, Math.max(0, Engine.ROUND.maxCards - heute - fresh));
+  return { n: words.length, left, due, fresh, alt, heute, gestaut: due > alt, rest: fresh + alt, done: !(fresh + alt) };
+}
+function examVocabItem(k, base) {
+  const p = examPaket(k), cols = linkedCollections(k); if (!p.n) return null;
+  const was = [p.fresh ? plural(p.fresh, "neues Wort", "neue Wörter") : "", p.alt ? plural(p.alt, "Wiederholung", "Wiederholungen") : ""].filter(Boolean).join(" + ");
+  return base("examvocab", Math.max(4, Math.min(15, Math.ceil(p.alt * 0.4 + p.fresh * 0.8))), k.fach + ": " + (was || "Wörter für heute geschafft"), (cols.length === 1 ? "„" + cols[0].name + "“ · " : "") + (p.n - p.left) + " von " + p.n + " gelernt", [], p.done);
+}
+/** Schritte einer Klausur für heute. Mit Kurs: Klausurtraining bzw. Lernplan des Kurses, sonst Themen festlegen, Probeklausur, Nacharbeiten, Vortag.
+    Dazu die verknüpften Wörter und am Vorabend Merkblatt und Tasche. */
 function examMissionItems(k) {
   const d = daysUntil(k.datum); if (d < 1 || d > KLAUSUR_HORIZON) return [];
   const when = d === 1 ? "morgen" : "in " + d + " Tagen";
   const base = (kind, minutes, title, sub, reasons, done) => ({ key: kind + ":" + k.id, kind, exam_id: k.id, minutes, title, sub: k.fach + "-Klausur " + when + " · " + sub, reasons, done, doneMin: done ? minutes : 0 });
+  const c = kursZu(k), voc = examVocabItem(k, base), day = c && !trainingOf(k) ? kursPlan(c).find(p => p.d === todayISO()) : null; let out;
+  if (trainingOf(k)) out = [trainingItem(k, c, base)];
+  else if (c) { out = day && day.tasks.length ? [base("kurs", 25, day.title.replace(/\s*\((?:ca\.|etwa)[^)]*\)\s*$/, ""), day.tasks.map(t => String(t.t).replace(/\*\*/g, "")).slice(0, 2).join(" · "), [], planFertig("kurs:" + k.id))] : []; }
+  else out = missionOhneKurs(k, base);
+  if (voc) out.push(voc);
+  if (d === 1) {
+    const mit = mitListe(k), drin = mit.filter(x => x.done).length;
+    const zuletzt = [c && (c.sheet || []).length && !(day && day.tasks.some(t => t.sheet)) ? base("sheet", 10, "Merkblatt lesen", "alles Wichtige auf einer Seite", [], planFertig("sheet:" + k.id)) : null, base("pack", 3, "Tasche packen", drin ? drin + " von " + mit.length + " eingepackt" : mit.slice(0, 3).map(x => x.text).join(", ") + (mit.length > 3 ? " …" : ""), [], drin === mit.length)].filter(Boolean);
+    // Nach 21 Uhr zuerst Merkblatt und Tasche: Schlaf bringt jetzt mehr als die nächste Aufgabe
+    out = new Date().getHours() >= 21 ? zuletzt.concat(out) : out.concat(zuletzt);
+  }
+  return out.filter(i => !planRuht(i.key));
+}
+function missionOhneKurs(k, base) {
   const today = roadmapOf(k).filter(s => s.day === 0).map(s => s.kind);
   const mock = mockInfo(k); const out = [];
   if (today.includes("setup")) out.push(base("setup", 5, "Festlegen, was in " + k.fach + " drankommt", "Themen aus Heft und Unterricht ankreuzen", ["Ohne Themenliste weiß die App nicht, was du üben sollst"], false));

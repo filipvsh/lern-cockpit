@@ -14,9 +14,8 @@
 let MKR = null;   // laufende Runde
 let MKT = null;   // laufende Probe-Klausur
 let MKB = null;   // laufender Blitz
-let MK_SAVE = null;
 const mkStats = () => setting("mathe_kurs", {}) || {};
-function mkSave(stats) { STATE.settings.mathe_kurs = stats; clearTimeout(MK_SAVE); MK_SAVE = setTimeout(() => setSetting("mathe_kurs", stats), 1200); }
+const mkSave = stats => setSetting("mathe_kurs", stats, 1200);
 const mkLvl = () => ({ leicht: 0, normal: 1, schwer: 2 })[lernModus("ma")];
 const mkTopic = () => MK.TOPICS.find(t => t.id === ROUTE.sub);
 const MK_DONE = 80;
@@ -72,9 +71,9 @@ function bindMathe() {
   document.querySelectorAll("[data-ckpack]").forEach(b => b.onchange = async () => { const all = Object.assign({}, setting("mathe_pack", {}) || {}); all[b.dataset.ckpack] = b.checked; await setSetting("mathe_pack", all); });
 }
 function mkStart(topic) {
-  const u = mkUnit(topic); if (!u || !u.keys.length) return;
-  const fe = topic === "fehler" || !!u.fehler;
-  MKR = { topic, fach: u.fach || "Mathe", fehler: fe, items: MK.roundKeys(u.keys, mkStats(), mkLvl(), fe ? Math.min(10, Math.max(5, u.keys.length * 2)) : u.n || 10, Math.random, GRAPH_FUNCS), i: 0, right: 0, ui: {}, retries: {}, wrong: [], done: false, mode: lernModus("ma") };
+  const u = mkUnit(topic), fe = !!u && (topic === "fehler" || !!u.fehler), items = !u ? [] : fe ? fehlerAufgaben(u.fach || "Mathe", mkLvl()) : u.keys.length ? MK.roundKeys(u.keys, mkStats(), mkLvl(), u.n || 10, Math.random, GRAPH_FUNCS) : [];
+  if (!items.length) { if (u) { toast(fe ? "✓ Alles geübt, was sich hier üben lässt" : "Hier gibt es gerade nichts zu üben"); if (location.hash === u.back) route(); else location.hash = u.back; } return; }
+  MKR = { topic, fach: u.fach || "Mathe", fehler: fe, items, i: 0, right: 0, ui: {}, retries: {}, wrong: [], done: false, mode: lernModus("ma") };
   MKR.total = MKR.items.length;
   const h = "#/mathe/" + topic + "?run=1"; if (location.hash === h) route(); else location.hash = h;
 }
@@ -194,17 +193,40 @@ function bindMkInput(it, ui, onChange, onEnter) {
   const no = document.querySelector("[data-mknone]"); if (no) no.onclick = () => { ui.given = ui.given === "none" ? [] : "none"; onChange(true); };
 }
 
+/* ---------- Merkzettel und „Warum?“ ---------- */
+const mkMerk = (it, rows) => (rows || it.merk) ? '<table class="ku-st mk-merk">' + (rows || it.merk).map(r => '<tr><th>' + esc(r[0]) + '</th><td>' + esc(r[1]) + '</td></tr>').join("") + '</table>' : esc(it.rule);
+/** Wörter, die in jeder Frage stehen können und nichts über das Thema sagen */
+const MK_FUELL = new Set("gemeint welcher welche welches welchem welchen fachbegriff heißt nicht eine einen einem einer eines oder aber wird werden wenn dann dass sind kann muss auch noch nach beim über unter ohne statt einfach immer jede jeder jedes jedem jeden alle allen aller alles bedeutet wort englische englischen deutsch deutsche englisch gehört passt richtig falsch diese dieser dieses diesem diesen sich sein seine hier dort dabei damit also schon mehr sehr weil sondern durch zwischen gegen etwas nichts beide beiden zwei drei haben hast habe machen macht gibt genau zuerst kein keine keinen zahl bestimme bestimmen berechne nenne steht stehen aufgabe frage trainingsblatt".split(" "));
+/** Die Zeilen (oder Sätze), die am besten zur Aufgabe passen: nach gemeinsamen Fachwörtern mit Frage und Lösung. Einzelne Zahlen zählen
+    nicht: „0“ oder „2“ steht überall und führte zu Hinweisen, die mit der Frage nichts zu tun hatten. */
+function mkPasst(it, list, n) {
+  const w = s => new Set((String(s).toLowerCase().match(/[a-zà-ÿœ][a-zà-ÿœ-]{3,}/g) || []).filter(x => !MK_FUELL.has(x))), a = w(it.prompt + " " + MK.answerText(it));
+  return (list || []).map((x, i) => ({ x, i, p: [...w([].concat(x).join(" "))].filter(t => a.has(t)).length })).filter(o => o.p > 0).sort((p, q) => q.p - p.p || p.i - q.i).slice(0, n).map(o => o.x);
+}
+/** Die falsche Antwort gehört zu einem anderen Begriff des Kapitels? Dann sagen, zu welchem */
+function mkVerwechselt(it, given) {
+  if (it.von) { const t = it.von[it.opts[given]]; return t ? 'Deine Antwort gehört zu <b>„' + esc(t) + '“</b>.' : ''; }
+  const finde = passt => (it.andere || []).find(t => passt([t[0]].concat(t.slice(2)), given)), x = finde(EK.genau) || finde(EK.wordOk); return x ? '<b>„' + esc(x[0]) + '“</b> ist etwas anderes: ' + esc(x[1]) : '';
+}
+/** Nach einer falschen Antwort: passende Merkblatt-Zeilen und ein typischer Fehler, der Rest zum Aufklappen */
+function mkWarum(it, given) {
+  const v = mkVerwechselt(it, given), m = mkPasst(it, it.merk, 2), p = it.von || it.andere ? [] : mkPasst(it, it.pit, 1);   // bei Begriffen hilft kein Rechenfehler
+  return (v || m.length || p.length ? '<div class="card tight mk-warum">' + (v ? '<p class="mk-verw">' + v + '</p>' : '') + (m.length ? '<b>Dazu im Merkblatt:</b>' + mkMerk(it, m) : '') + (p.length ? '<div class="mk-pit">⚠️ <b>Typischer Fehler in diesem Kapitel:</b> ' + mkMd(p[0]) + '</div>' : '') + '</div>' : '') +
+    (it.merk && it.merk.length > m.length ? '<details class="dr-spick mk-help"><summary>📋 Merkzettel' + (it.kapitel ? ": " + esc(it.kapitel) : "") + '</summary><div class="mk-rule">' + mkMerk(it) + '</div></details>' : '');
+}
+
 /* ---------- Übungsrunde ---------- */
 function mkRun() {
   const R = MKR; if (R.done) return mkEnd();
   const it = R.items[R.i], ui = R.ui; const t = mkUnit(R.topic);
   const pct = Math.round(R.i / R.items.length * 100);
   const top = '<div class="les-top"><a class="closebtn" href="' + t.back + '" aria-label="Runde beenden">' + ICO.x + '</a><div class="les-prog"><i style="width:' + pct + '%"></i></div><span class="les-combo dim">' + R.right + '</span></div>';
-  const help = ui.checked ? '' : R.mode === "leicht" ? '<details class="dr-spick mk-help" open><summary>📋 Merkzettel</summary><div class="mk-rule">' + esc(it.rule) + '</div></details>' + (ui.steps ? '' : '<div class="dr-tipw"><button class="btn sm" id="mk_steps">👣 Lösungsweg zeigen</button></div>')
-    : R.mode === "normal" ? (ui.tip ? '<div class="dr-hint">💡 ' + esc(it.rule) + '</div>' : '<div class="dr-tipw"><button class="btn sm" id="mk_tip">💡 Tipp anzeigen</button></div>') : '';
-  const stepsBox = ui.steps || ui.checked ? '<ol class="mk-steps box">' + it.steps.map(s => '<li>' + esc(s) + '</li>').join("") + '</ol>' : '';
+  const help = ui.checked ? '' : R.mode === "leicht" ? '<details class="dr-spick mk-help" open><summary>📋 Merkzettel</summary><div class="mk-rule">' + mkMerk(it) + '</div></details>' + (ui.steps || it.ohneWeg ? '' : '<div class="dr-tipw"><button class="btn sm" id="mk_steps">👣 Lösungsweg zeigen</button></div>')
+    : R.mode === "normal" ? (ui.tip ? '<div class="dr-hint">💡 ' + mkMerk(it) + '</div>' : '<div class="dr-tipw"><button class="btn sm" id="mk_tip">💡 Tipp anzeigen</button></div>') : '';
+  const doppelt = ui.checked && !ui.ok && (it.von || it.andere);   // Begriff und Erklärung stehen dann schon da
+  const stepsBox = (ui.steps || ui.checked) && !it.ohneWeg && !doppelt ? '<ol class="mk-steps box">' + it.steps.map(s => '<li>' + esc(s) + '</li>').join("") + '</ol>' : '';
   const body = (it.retry ? '<div class="les-again">Noch einmal – vorhin falsch</div>' : '') + '<div class="mk-topic">' + t.ico + ' ' + esc(t.title) + (R.mode === "schwer" ? ' · <b>Schwer</b>' : '') + '</div>' + mkQ(it) + (ui.checked ? '' : mkPaperHint(it)) + mkInput(it, ui, ui.checked) + help + (ui.checked ? '' : stepsBox) +
-    (ui.checked && MK_PAPER.test(it.key) ? rechenwegButton(it.prompt, MK.answerText(it), it.steps.join(" / ")) : '');
+    (ui.checked && !ui.ok ? mkWarum(it, ui.given) : '') + (ui.checked && MK_PAPER.test(it.key) ? rechenwegButton(it.prompt, MK.answerText(it), it.steps.join(" / ")) : '');
   const foot = ui.checked ? '<div class="les-foot ' + (ui.ok ? "ok" : "bad") + '"><div class="les-fb"><b>' + (ui.ok ? "Richtig!" : "Richtig wäre: " + esc(MK.answerText(it))) + '</b>' + stepsBox + '</div><button class="btn lg les-next" id="mk_next">Weiter</button></div>'
     : '<div class="les-foot"><span class="t-sub">' + (ui.tip || ui.steps ? "Mit Hilfe zählt es nicht als gelernt" : "") + '</span><button class="btn primary lg" id="mk_check"' + (mkFilled(it, ui.given) ? "" : " disabled") + '>Prüfen</button></div>';
   return '<div class="les mk-run">' + top + '<div class="les-body">' + body + '</div>' + foot + '</div>';
@@ -225,19 +247,23 @@ function mkCheck() {
   ui.ok = MK.check(it, ui.given); ui.checked = true;
   const helped = ui.tip || ui.steps;
   if (ui.ok && !it.retry && !helped) R.right++;
-  if (!ui.ok) { R.wrong.push(it); const n = R.retries[it.key] || 0; if (n < 1) { R.retries[it.key] = n + 1; R.items.splice(Math.min(R.items.length, R.i + 3), 0, Object.assign(MK.make(it.key, mkLvl(), Math.random, GRAPH_FUNCS), { retry: true })); } }
+  if (!ui.ok) {   // kommt gleich noch einmal: bei Begriffen und Quizfragen genau dieselbe, bei Rechenaufgaben mit neuen Zahlen
+    const answer = feKurz(MK.answerText(it)), id = fehlerId("mathe", it.key, answer); R.wrong.push(it);
+    if (!R.retries[id]) { R.retries[id] = 1; R.items.splice(Math.min(R.items.length, R.i + 3), 0, Object.assign(fehlerAufgabe({ src: "mathe", key: it.key, answer }, mkLvl()) || MK.make(it.key, mkLvl(), Math.random, GRAPH_FUNCS), { retry: true })); }
+  }
   if (!it.retry && !(ui.ok && helped)) mkSave(MK.learn(mkStats(), it.key, ui.ok));
   if (!ui.ok) fehlerAdd({ src: "mathe", key: it.key, fach: R.fach || "Mathe", prompt: it.prompt, answer: MK.answerText(it), given: it.opts && typeof ui.given === "number" ? it.opts[ui.given] : givenText(ui.given) });
-  else if (R.fehler && !helped) fehlerResolve("mathe", it.key);
+  else if (R.fehler && !helped) fehlerResolve("mathe", it.key, MK.answerText(it));
   route();
 }
-async function mkNext() {
-  const R = MKR; R.i++; R.ui = {};
-  if (R.i >= R.items.length) { R.done = true; R.xp = 5 + R.right + (R.mode === "schwer" ? 5 : 0); clearTimeout(MK_SAVE); await setSetting("mathe_kurs", mkStats()); addXP(R.xp, { perfect: R.right === R.total }); }
+function mkNext() {
+  const R = MKR; if (R.done) return; R.i++; R.ui = {}; window.scrollTo(0, 0);   // Doppeltipp zählt nicht doppelt · die nächste Frage beginnt oben
+  if (R.i >= R.items.length) { R.done = true; R.xp = 5 + R.right + (R.mode === "schwer" ? 5 : 0); spJetzt(); addXP(R.xp, { perfect: R.right === R.total }); }
   route();
 }
 function mkEnd() {
   const R = MKR; const t = mkUnit(R.topic); const acc = Math.round(R.right / R.total * 100); const p = MK.progressKeys(t.keys, mkStats());
+  const offen = t.id === "fehler" || t.fehler ? fehlerAll().filter(e => e.src === "mathe" && (e.fach || "Mathe") === (R.fach || "Mathe")).length : null;
   const nu = t.id === "fehler" || t.kc || t.fehler ? null : t.item ? (n => n && { id: "ck-" + n.nr, ico: "✅", title: n.nr + " · " + n.short })(MC.ITEMS.slice(MC.ITEMS.indexOf(t.item) + 1).find(x => x.keys.length)) : (n => n && { id: n.id, ico: n.ico, title: n.title })(MK.TOPICS[MK.TOPICS.indexOf(t.topic) + 1]);
   const nxt = nu;
   if (t.crash) { const co = kursById(t.cid); const chs = co.chapters; if (!R.crashSaved) { R.crashSaved = true; crSave(t.cid, t.crash, R.right, R.total); }
@@ -248,13 +274,14 @@ function mkEnd() {
 '<div class="les-endbtn">' + (acc < 60 ? '<button class="btn primary lg" id="mk_again">Noch eine Runde</button>' : '<button class="btn lg" id="mk_again">Noch eine Runde</button>') +
       '<a class="btn' + (acc < 60 ? "" : " primary") + ' lg" id="cr_cont" href="' + (nx ? "#/kurs/" + t.cid + "?k=crash&s=" + nx.id + "&p=0" : co.exam) + '">' + (nx ? "Weiter im Crashkurs" : "📝 Probe-Klausur") + '</a></div></div>'; }
   return '<div class="les les-done"><div class="les-trophy">' + (acc === 100 ? "🏆" : acc >= 70 ? "🎉" : "💪") + '</div><h1 class="fx-title">' + (acc === 100 ? "Alles richtig!" : "Runde geschafft!") + '</h1>' +
-    '<div class="les-stats"><div><b>+' + R.xp + '</b><span>XP</span></div><div><b>' + R.right + '/' + R.total + '</b><span>ohne Hilfe richtig</span></div><div><b>' + p + ' %</b><span>' + esc(t.title.split(",")[0]) + '</span></div></div>' +
+    '<div class="les-stats"><div><b>+' + R.xp + '</b><span>XP</span></div><div><b>' + R.right + '/' + R.total + '</b><span>ohne Hilfe richtig</span></div><div><b>' + (offen != null ? offen : p + ' %') + '</b><span>' + (offen != null ? "Fehler noch offen" : esc(t.title.split(",")[0])) + '</span></div></div>' +
     (p >= MK_DONE && t.item && ckStatus()[t.item.nr] !== "ok" ? '<div class="card tight mk-nextc">Sitzt! Markiere Punkt ' + t.item.nr + ' auf der Checkliste als <b>✅ Kann ich</b>.</div>' : '') + (p >= MK_DONE && nxt ? '<div class="card tight mk-nextc">✓ Das sitzt! Weiter mit <b>' + nxt.ico + ' ' + esc(nxt.title) + '</b></div>' : p >= MK_DONE ? '<div class="card tight mk-nextc">✓ Alle Schritte geschafft? Dann jetzt die <b>Probe-Klausur</b>.</div>' : '') +
     '<div class="les-endbtn"><button class="btn primary lg" id="mk_again">Noch eine Runde</button>' + (p >= MK_DONE && nxt ? '<a class="btn lg" href="#/mathe/' + nxt.id + '">Nächster Punkt</a>' : '<a class="btn lg" href="' + t.back + '">Zurück</a>') + '</div></div>';
 }
 
 /* ---------- Probe-Klausur ---------- */
 function mkExam() {
+  if (MKT && MKT.done && (MKT.co || null) !== (mkCo() ? mkCo().id : null)) MKT = null;   // Ergebnis eines anderen Fachs
   if (!MKT) {
     const co = mkCo(); const hist = (setting(co ? co.testsKey : "mathe_tests", []) || []).slice(-5).reverse();
     return '<a class="backlink" href="' + (mkCo() ? "#/kurs/" + mkCo().id : "#/mathe") + '">' + ICO.back + (mkCo() ? "Lernkurs " + mkCo().fach : "Checkliste") + '</a><div class="dr-head"><h1 class="t-large">📝 Probe-Klausur' + (mkCo() ? " " + mkCo().fach : "") + '</h1><div class="t-sub">Wie die echte Klausur: Aufgaben aus allen Themen, keine Tipps, kein Merkzettel. Erst am Ende siehst du die Lösungen mit Lösungsweg – und deine Note.</div></div>' +
@@ -293,7 +320,7 @@ function bindMkExam() {
     if (open && !confirm(plural(open, "Aufgabe ist", "Aufgaben sind") + " noch leer – trotzdem abgeben?")) return;
     const res = MKT.items.map((x, k) => MK.check(x, (MKT.ui[k] || {}).given));
     const pts = res.filter(Boolean).length, n = res.length, pct = Math.round(pts / n * 100), note = MK.grade(pct), xp = 10 + pts * 2;
-    let s = mkStats(); MKT.items.forEach((x, k) => { s = MK.learn(s, x.key, res[k]); if (!res[k]) { const g = (MKT.ui[k] || {}).given; fehlerAdd({ src: "mathe", key: x.key, fach: MKT.co ? kursById(MKT.co).fach : "Mathe", prompt: x.prompt, answer: MK.answerText(x), given: x.opts && typeof g === "number" ? x.opts[g] : givenText(g) }); } }); await fehlerFlush(); STATE.settings.mathe_kurs = s; await setSetting("mathe_kurs", s);
+    let s = mkStats(); MKT.items.forEach((x, k) => { s = MK.learn(s, x.key, res[k]); if (!res[k]) { const g = (MKT.ui[k] || {}).given; fehlerAdd({ src: "mathe", key: x.key, fach: MKT.co ? kursById(MKT.co).fach : "Mathe", prompt: x.prompt, answer: MK.answerText(x), given: x.opts && typeof g === "number" ? x.opts[g] : givenText(g) }); } }); await fehlerFlush(); await setSetting("mathe_kurs", s);
     const tk = MKT.co ? kursById(MKT.co).testsKey : "mathe_tests"; await setSetting(tk, (setting(tk, []) || []).concat([{ d: todayISO(), note, pts, n }]).slice(-20));
     MKT.result = { res, pts, n, pct, note, xp }; MKT.done = true; addXP(xp); route();
   };

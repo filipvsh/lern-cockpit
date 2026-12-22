@@ -16,8 +16,14 @@
 
   /* ---------- Formeltext → HTML ---------- */
   const WURZEL = '<svg viewBox="0 0 10 20" preserveAspectRatio="none" aria-hidden="true"><path d="M.4 12.2 2.6 10.8 5.4 18.8 9.6.7" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>';
+  const NB = "\u00a0";
+  /** Rechnungen nicht mitten im Rechenschritt umbrechen: Kurzes bleibt ganz zusammen, Längeres trennt nur VOR dem Rechenzeichen (nie in `Befehlen`) */
+  const zusammen = s => s.split("`").map((t, i) => i % 2 ? t : t
+    .replace(/\(([^()\n]{1,24})\)/g, (m, a) => / [=+−·|:] /.test(a) && !/[a-zäöüß]{3,}/i.test(a) ? "(" + a.replace(/ /g, NB) + ")" : m)
+    .replace(/ ([=+−·≈≤≥±]) (?=\S)/g, " $1" + NB)
+    .replace(/[^\s(„]{1,12}(?: [=+−·≈≤≥±]\u00a0[^\s]{1,12}){1,3}/g, m => m.length <= 18 ? m.replace(/ /g, NB) : m)).join("`");
   function fmt(src) {
-    const s = String(src == null ? "" : src).replace(/([:=(]\s?)([+−]) (?=\d)/g, "$1$2\u00a0").replace(/\(([^()|\n]{1,16}) \| ([^()|\n]{1,16})\)/g, (m, a, b) => "(" + a.replace(/ /g, "\u00a0") + "\u00a0|\u00a0" + b.replace(/ /g, "\u00a0") + ")"); let i = 0;   // „: + 1,5“ nicht trennen
+    const s = zusammen(String(src == null ? "" : src)).replace(/([:=(]\s?)([+−]) (?=\d)/g, "$1$2\u00a0").replace(/\(([^()|\n]{1,16}) \| ([^()|\n]{1,16})\)/g, (m, a, b) => "(" + a.replace(/ /g, "\u00a0") + "\u00a0|\u00a0" + b.replace(/ /g, "\u00a0") + ")"); let i = 0;   // „: + 1,5“ nicht trennen
     // „(\f{a}{b})“: Klammern um einen einzelnen Bruch werden so hoch wie der Bruch
     const bruchEnde = j => { for (let g = 0; g < 2; g++) { if (s[j] !== "{") return -1; let d = 0; do { if (s[j] === "{") d++; else if (s[j] === "}") d--; j++; } while (d && j < s.length); } return j; };
     const group = () => { if (s[i] !== "{") return ""; i++; const o = parse("}"); i++; return o; };
@@ -64,7 +70,7 @@
   }
   /** mehrere Zahlen: mögliche Lesarten (das Komma kann Dezimalkomma oder Trenner sein) */
   function lists(raw) {
-    let s = clean(raw).replace(/[{}]/g, " ").replace(/\b[LN]\s*=/g, " ").replace(/[a-zA-Z][\s_]*[₀-₉\d]*(\s*[,/]\s*[₀-₉\d]+)*\s*=\s*/g, ";").replace(/\b(und|oder|sowie|bis)\b|[∧∨&\n|]/gi, ";");
+    let s = clean(raw).replace(/(\d{1,2}:\d{2})\s*(?:uhr)?\s*-\s*(?=\d)/gi, "$1;").replace(/\b(von|zwischen|ab|etwa|ungefähr|circa|ca\.?)(?![a-zäöüß])/gi, " ").replace(/[{}]/g, " ").replace(/\b[LN]\s*=/g, " ").replace(/[a-zA-Z][\s_]*[₀-₉\d]*(\s*[,/]\s*[₀-₉\d]+)*\s*=\s*/g, ";").replace(/\b(und|oder|sowie|bis)\b|[∧∨&\n|]/gi, ";");
     const tok = re => s.split(re).map(x => x.trim().replace(/^[,;.\s]+|[,;\s]+$/g, "")).filter(Boolean)
       .flatMap(x => { const p = x.match(/^(.*?)(±|\+\s*\/\s*-|\+-)(.+)$/); return p ? [(p[1].trim() || "0") + "+(" + p[3] + ")", (p[1].trim() || "0") + "-(" + p[3] + ")"] : [x]; }).map(num);
     const c = [tok(/;|,\s+/)]; if (!/;/.test(s) && /,/.test(s)) c.push(tok(/,/)); if (!/[;,]/.test(s) && /\s/.test(s.trim())) c.push(tok(/\s+/));
@@ -98,17 +104,20 @@
     const eq = (x, y) => nah(x, y, f.tol), pt = points(raw);
     if (pt) { const xs = pt.map(p => p[0]); if (pt.every(p => p[1] === 0) && setEq(xs, f.a, eq)) return { ok: true, msg: "Richtig. Nullstellen sind x-Werte: Schreib lieber x₁ = " + zeig(f.a[0]) + " als (" + zeig(f.a[0]) + " | 0)." };
       return { ok: false, msg: "Hier sind Zahlen gefragt, keine Punkte." }; }
-    const cs = lists(raw); if (!cs.length) return { ok: false, unlesbar: true, msg: "Das kann ich nicht lesen. Schreib die Zahlen mit Strichpunkt dazwischen, zum Beispiel −1; 0; 2,5." };
+    const cs = (f.zeit ? lists(String(raw).replace(/(\d{1,2})[.,]([0-5]\d)(?!\d)/g, "$1:$2")) : []).concat(lists(raw)); if (!cs.length) return { ok: false, unlesbar: true, msg: "Das kann ich nicht lesen. Schreib die " + (f.zeit ? "Uhrzeiten mit Strichpunkt dazwischen, zum Beispiel 8:15; 9:40." : "Zahlen mit Strichpunkt dazwischen, zum Beispiel −1; 0; 2,5.") };
     if (cs.some(c => setEq(c, f.a, eq))) return { ok: true, msg: "Richtig!" };
     for (const [w, m] of f.fehler || []) if (cs.some(c => setEq(c, w, eq))) return { ok: false, msg: m };
     const c = cs.slice().sort((p, q) => q.filter(v => f.a.some(y => eq(v, y))).length - p.filter(v => f.a.some(y => eq(v, y))).length)[0];
     const gut = c.filter(v => f.a.some(y => eq(v, y))), schlecht = c.filter(v => !f.a.some(y => eq(v, y))), fehlt = f.a.filter(y => !c.some(v => eq(v, y)));
-    if (!schlecht.length) return { ok: false, msg: "Das stimmt so weit. Es fehlt aber noch " + N(fehlt.length) + "." + (fehlt.length === 1 && fehlt[0] === 0 ? " Auch die 0 kann eine Nullstelle sein." : "") };
+    if (!schlecht.length) return { ok: false, msg: "Das stimmt so weit. Es " + (fehlt.length === 1 ? "fehlt" : "fehlen") + " aber noch " + N(fehlt.length) + "." + (fehlt.length === 1 && fehlt[0] === 0 ? " Auch die 0 kann eine Nullstelle sein." : "") };
     const vz = schlecht.filter(v => v !== 0 && fehlt.some(y => eq(-v, y))); if (vz.length) return { ok: false, msg: "Prüf das Vorzeichen bei " + zeigListe(vz) + "." };
     if (gut.length) return { ok: false, msg: zeigListe(gut) + (gut.length === 1 ? " stimmt, " : " stimmen, ") + zeigListe(schlecht) + (schlecht.length === 1 ? " noch nicht." : " noch nicht.") };
     return { ok: false, msg: "" };
   }
+  /** „6.50“ oder „6,50“ bei einer Uhrzeit: Stunde und Minuten. Zählt nur, wenn es passt – 7,5 bleibt eine Zahl */
+  const punktZeit = raw => { const m = clean(raw).match(/^(\d{1,2})\s*[.,]\s*([0-5]\d)$/); return m ? +m[1] + m[2] / 60 : NaN; };
   function checkZahl(f, raw) {
+    const uhr = f.zeit ? punktZeit(raw) : NaN; if (!isNaN(uhr)) { if (nah(uhr, f.a, f.tol)) return { ok: true, msg: "Richtig!" }; for (const [w, m] of f.fehler || []) if (nah(uhr, w, 0.006)) return { ok: false, msg: m }; }
     const v = num(raw); if (isNaN(v)) { const l = lists(raw); if (l.some(c => c.length > 1)) return { ok: false, msg: "Hier ist nur eine Zahl gefragt." }; return { ok: false, unlesbar: true, msg: "Das kann ich nicht lesen. Schreib nur die Zahl, zum Beispiel " + (f.zeit ? "8:15" : "−1,5") + "." }; }
     if (nah(v, f.a, f.tol)) { const t = clean(raw); if (f.zeit && !/:|uhr/i.test(t) && Math.abs(f.a - Math.round(f.a)) > 0.02) return { ok: false, msg: "Die Zahl stimmt. Schreib sie noch als Uhrzeit: Die Nachkommastellen mal 60 sind die Minuten." }; return { ok: true, msg: "Richtig!" }; }
     for (const [w, m] of f.fehler || []) if (nah(v, w, Math.max(f.tol || 0, 0.006))) return { ok: false, msg: m };
@@ -146,6 +155,42 @@
   /** Wohin als Nächstes? zuerst Offenes (in Reihenfolge), dann „Nochmal üben“. state(a) → "" | "an" | "ok" | "nochmal" */
   const next = (c, state, nach) => { const l = all(c), i = nach ? l.findIndex(x => x.a.id === nach) : -1, rot = l.slice(i + 1).concat(l.slice(0, i + 1)).filter(x => x.a.id !== nach); const offen = x => ["", "an"].includes(state(x.a)); return rot.find(offen) || rot.find(x => state(x.a) === "nochmal") || null; };
 
+  /** Welche Aufgabe bringt am meisten? Je Punkt der Checkliste zählt, wie viele seiner Aufgaben noch nicht sitzen: Deckt eine Aufgabe
+      mehrere solcher Punkte ab, steht sie weiter vorn. → [{ x, w, punkt: { nr, ok, n } }], das Wichtigste zuerst, bei Gleichstand
+      der Reihe nach. punkt.auch = weitere Punkte dieser Aufgabe mit genau derselben Lücke. spaeter(a) = true schiebt eine Aufgabe
+      ans Ende (z. B. heute schon auf „Nochmal üben“ gesetzt). */
+  function wichtig(c, state, spaeter) {
+    const je = {}; const l = all(c), st = l.map(x => state(x.a));
+    l.forEach((x, i) => (x.a.punkte || []).forEach(p => { const s = je[p] = je[p] || { nr: String(p), ok: 0, n: 0 }; s.n++; if (st[i] === "ok") s.ok++; }));
+    const luecke = p => 1 - je[p].ok / je[p].n;
+    return l.filter((x, i) => st[i] !== "ok").map(x => { const ps = (x.a.punkte || []).slice().sort((p, q) => luecke(q) - luecke(p) || je[q].n - je[p].n);
+      return { x, w: Math.round(ps.reduce((s, p) => s + luecke(p), 0) * 1000) / 1000, punkt: ps.length ? Object.assign({ auch: ps.slice(1).filter(p => je[p].ok === je[ps[0]].ok && je[p].n === je[ps[0]].n).map(String) }, je[ps[0]]) : null, spaeter: !!(spaeter && spaeter(x.a)) }; })
+      .sort((a, b) => a.spaeter - b.spaeter || b.w - a.w || a.x.nr - b.x.nr);
+  }
+  /** Runde für die Zeit, die gerade da ist: von vorn nehmen, was noch hineinpasst (10 % darüber ist in Ordnung), sonst die kürzeste Aufgabe */
+  function runde(liste, min) {
+    let rest = min * 1.1; const out = [];
+    liste.forEach(e => { if (e.x.a.min <= rest) { out.push(e); rest -= e.x.a.min; } });
+    return out.length || !liste.length ? out : [liste.slice().sort((a, b) => a.x.a.min - b.x.a.min)[0]];
+  }
+
+  /* ---------- Operatoren (Bestimmen Sie …) ---------- */
+  const TEILBAR = { angeben: ["geben", "an"], nachweisen: ["weisen", "nach"] };   // „Geben Sie … an“
+  /** Operatoren-Tabelle des Kurses (Kopf: Operator | Bedeutung | …) → [{ namen, bedeutung, schreiben }] */
+  function operatoren(c) {
+    for (const ch of (c && c.chapters) || []) for (const s of ch.sec || []) if (s.tbl && s.tbl[0] && s.tbl[0][0] === "Operator" && s.tbl[0].length >= 3)
+      return s.tbl.slice(1).map(r => ({ namen: String(r[0]).toLowerCase().split(/,\s*/), bedeutung: r[1], schreiben: r[2] }));
+    return [];
+  }
+  /** Welche Operatoren stehen in einem Aufgabentext? → [{ von, bis, op }] (Stelle des Verbs im Text). Es zählt nur die Aufforderung „… Sie“ */
+  function findeOperatoren(text, ops) {
+    const out = []; const s = String(text || "");
+    ops.forEach((op, i) => op.namen.forEach(n => { const [verb, rest] = TEILBAR[n] || [n]; if (!/^[a-zäöü]+$/.test(verb)) return;
+      const re = new RegExp("(^|[^a-zäöüß])(" + verb + ")(?=\\s+Sie(?![a-zäöüß]))", "gi"); let m;
+      while ((m = re.exec(s))) { const von = m.index + m[1].length, satz = s.slice(von).split(/[.!?](?:\s|$)/)[0]; if (!rest || new RegExp("\\s" + rest + "(?![a-zäöüß])", "i").test(satz)) out.push({ von, bis: von + verb.length, op: i }); } }));
+    return out.sort((a, b) => a.von - b.von);
+  }
+
   /* ---------- Prüfen der Daten ---------- */
   const isStr = x => typeof x === "string" && x.trim().length > 0;
   function validate(t, kurs) {
@@ -172,5 +217,5 @@
             try { if (!check(f, als(f.a)).ok) E(wf + "richtige Antwort wird nicht erkannt: " + als(f.a)); (f.fehler || []).forEach(([v, m]) => { const r = check(f, f.typ === "zahl" ? String(v) : als(v)); if (r.ok || r.msg !== m) E(wf + "falsche Antwort " + (Array.isArray(v) ? als(v) : v) + " bekommt die falsche Rückmeldung (" + (r.ok ? "richtig" : r.msg) + ")"); }); } catch (e) { E(wf + e.message); } }); }); }); });
     return err;
   }
-  return { fmt, num, lists, points, term, sameTerm, check, has, all, next, validate, zeig };
+  return { fmt, num, lists, points, term, sameTerm, check, has, all, next, wichtig, runde, operatoren, findeOperatoren, validate, zeig };
 });

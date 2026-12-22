@@ -15,6 +15,8 @@ const wdAll = () => { const d = setting(WD_KEY, null); return d && Array.isArray
 const wdById = id => wdAll().entries.find(e => e.id === id);
 const wdNl = t => esc(t || "").replace(/\n/g, "<br>");
 const wdOk = e => (e.fehler || []).filter(f => f.status === 1).length;
+/** Reihenfolge im Lern-Modus: erst Neues, dann „Nochmal später“ – was zuletzt zurückgestellt wurde, kommt ganz hinten */
+const wdOffen = e => (e.fehler || []).filter(f => f.status !== 1).sort((a, b) => (a.spaeter || 0) - (b.spaeter || 0) || (a.status || 0) - (b.status || 0));
 const wdArchiv = () => (typeof ES !== "undefined" && ES.docs && typeof materialReady === "function" && materialReady()) ? ES.docs.filter(d => /^klausur/i.test(d.title || "")) : [];
 const wdHref = (e, q) => "#/wiederholung/" + encodeURIComponent(e.id) + (q || "");
 async function wdUpdate(fn) { const d = JSON.parse(JSON.stringify(wdAll())); fn(d); await setSetting(WD_KEY, d); route(); }
@@ -63,13 +65,13 @@ function wdEntry(e) {
 /* ---------- Lern-Modus: Fehler einzeln ---------- */
 function wdModus(e) {
   const back = '<a class="backlink" href="' + wdHref(e) + '">' + ICO.back + "Zur Übersicht</a>";
-  const fs = e.fehler || [], q = fs.filter(f => f.status !== 1).sort((a, b) => (a.status || 0) - (b.status || 0));
+  const fs = e.fehler || [], q = wdOffen(e);
   if (!q.length) return back + '<div class="card ck-done">🎉 <b>Alles verstanden!</b> Schau in ein paar Tagen noch einmal rein und rechne die Aufgaben ohne Lösung nach.</div>';
   const f = q[0], ok = wdOk(e);
   return back + '<div class="wd-prog"><span class="t-sub">' + ok + " von " + fs.length + ' verstanden · noch ' + q.length + '</span><div class="wd-bar"><i style="width:' + Math.round(ok / fs.length * 100) + '%"></i></div></div>' +
     '<div class="card wd-fc"><span class="eyebrow">' + esc(f.aufgabe || "") + (f.thema ? " · " + esc(f.thema) : "") + "</span><h2>Was ist hier schiefgegangen?</h2><p>" + wdNl(f.was) + "</p>" +
-    (WD.shown ? '<h4>So geht es richtig</h4><p>' + wdNl(f.richtig) + "</p>" + (f.tipp ? '<p class="wd-tip">' + wdNl(f.tipp) + "</p>" : "") + '<div class="wd-btns"><button class="btn primary" id="wd_ok">✓ Verstanden</button><button class="btn" id="wd_again">↻ Nochmal später</button></div>'
-      : '<p class="hint">Rechne oder schreibe es erst selbst auf Papier. Dann aufdecken.</p><button class="btn primary" id="wd_show">Lösung aufdecken</button>') + "</div>";
+    (WD.shown === e.id + "|" + f.id ? '<h4>So geht es richtig</h4><p>' + wdNl(f.richtig) + "</p>" + (f.tipp ? '<p class="wd-tip">' + wdNl(f.tipp) + "</p>" : "") + '<div class="wd-btns"><button class="btn primary" id="wd_ok">✓ Verstanden</button><button class="btn" id="wd_again">↻ Nochmal später</button></div>'
+      : '<p class="hint">Nimm deine Klausur dazu' + (f.aufgabe ? " (" + esc(f.aufgabe) + ")" : "") + ' und versuch es erst selbst auf Papier. Dann aufdecken.</p><button class="btn primary" id="wd_show">Lösung aufdecken</button>') + "</div>";
 }
 
 /* ---------- Analyse einfügen ---------- */
@@ -100,13 +102,13 @@ function bindWiederholung() {
   if (q("wd_import")) q("wd_import").onclick = wdImportModal;
   ["wd_up", "wd_up2"].forEach(id => { if (q(id)) q(id).onclick = () => uploadModal({ title: "Klausur " }); });
   document.querySelectorAll("details[data-wdk]").forEach(d => d.ontoggle = () => { WD.open[d.dataset.wdk] = d.open; });
-  document.querySelectorAll("[data-wdst]").forEach(b => b.onclick = () => { const [eid, fid, st] = b.dataset.wdst.split("|"); wdUpdate(d => { const f = d.entries.find(e => e.id === eid).fehler.find(x => x.id === fid); f.status = +st; }); });
+  document.querySelectorAll("[data-wdst]").forEach(b => b.onclick = () => { const [eid, fid, st] = b.dataset.wdst.split("|"); wdUpdate(d => { const f = d.entries.find(e => e.id === eid).fehler.find(x => x.id === fid); f.status = +st; delete f.spaeter; }); });
   document.querySelectorAll("[data-wdv]").forEach(c => c.onchange = () => { const [eid, ti, vi] = c.dataset.wdv.split("|"); wdUpdate(d => { const v = d.entries.find(e => e.id === eid).themen[+ti].videos[+vi]; v.done = c.checked; }); });
   const e = ROUTE.sub ? wdById(ROUTE.sub) : null;
   if (e && ROUTE.query.modus) {
-    const cur = (e.fehler || []).filter(f => f.status !== 1).sort((a, b) => (a.status || 0) - (b.status || 0))[0];
-    if (q("wd_show")) q("wd_show").onclick = () => { WD.shown = true; route(); };
+    const cur = wdOffen(e)[0];
+    if (q("wd_show")) q("wd_show").onclick = () => { WD.shown = e.id + "|" + cur.id; route({ still: true }); };
     if (q("wd_ok")) q("wd_ok").onclick = () => { WD.shown = false; wdUpdate(d => { d.entries.find(x => x.id === e.id).fehler.find(f => f.id === cur.id).status = 1; }); };
-    if (q("wd_again")) q("wd_again").onclick = () => { WD.shown = false; wdUpdate(d => { d.entries.find(x => x.id === e.id).fehler.find(f => f.id === cur.id).status = 2; }); };
+    if (q("wd_again")) q("wd_again").onclick = () => { WD.shown = false; wdUpdate(d => { const f = d.entries.find(x => x.id === e.id).fehler.find(f => f.id === cur.id); Object.assign(f, { status: 2, spaeter: Date.now() }); }); };
   }
 }

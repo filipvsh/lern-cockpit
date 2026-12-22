@@ -1,9 +1,9 @@
 // Ende-zu-Ende-Tests im echten Browser (Chromium) gegen ein In-Memory-Supabase.
 // Ausführen: node tests/e2e.mjs   ·   Screenshots: SHOTS=/pfad node tests/e2e.mjs
-import { MockBackend, seed } from "./mock-backend.mjs";
+import { MockBackend, seed, iso } from "./mock-backend.mjs";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 
 let pw;
 try { pw = await import("playwright"); } catch (e) { pw = await import("/opt/node-tools/node_modules/playwright/index.mjs"); }
@@ -195,7 +195,7 @@ await scenario("Lernplan: Prüfung, Thema, Unterthema, Übung anlegen, üben, Le
   const b = new MockBackend({ ai: false }); const { ctx, page } = await open(b); await login(page);
   await go(page, "#/lernplan"); await page.click("#lp_new");
   await page.selectOption("#k_fach", "Mathe"); await page.fill("#k_thema", "Funktionen");
-  await page.fill("#k_datum", new Date(Date.now() + 12 * 864e5).toISOString().slice(0, 10)); await page.click("#k_add");
+  await page.fill("#k_datum", iso(12)); await page.click("#k_add");
   // neue Prüfung → erst die Klausur-Seite mit Checkliste-Aufforderung, Themen dann im Lernplan
   await page.waitForSelector(".km-ask"); const nk = await page.evaluate(() => ROUTE.sub); await go(page, "#/lernplan/" + nk);
   await page.waitForSelector(".topic-head");
@@ -461,7 +461,7 @@ await scenario("Lernrunde: einprägen, 3× richtig, Fehler abtippen und später 
 
 await scenario("Auftrag für heute: Themen festlegen, Probeklausur schreiben und auswerten, nächster Schritt", async () => {
   const b = new MockBackend();
-  const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const day = n => iso(n);
   b.db.klausuren[0].datum = day(4);                                  // Englisch: Probeklausur heute fällig
   b.db.klausuren.push({ id: "11111111-aaaa-4aaa-8aaa-000000000009", fach: "Mathe", thema: "Klausur Nr. 1", datum: day(7), nr: 1, themen: [], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: [], topics_migrated: false });
   const { ctx, page } = await open(b); await login(page);
@@ -565,7 +565,7 @@ await scenario("Ohne Anmeldung (Migration 005): direkt im Dashboard, Daten speic
 
 await scenario("Vokabeltest per Aushang eingetragen (ohne Wörter): sichtbar, Wörter eintragen, lernen", async () => {
   const b = new MockBackend();
-  const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const day = n => iso(n);
   b.db.klausuren.push({ id: "11111111-aaaa-4aaa-8aaa-0000000000aa", fach: "Französisch", thema: "Voc. 8B test de vocabulaire", datum: day(3), themen: [], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: [], topics_migrated: true });
   const { ctx, page } = await open(b); await login(page);
   await page.waitForSelector(".dsh-now");
@@ -679,7 +679,7 @@ await scenario("Spiele: Memory, Blitz und Buchstabensalat bis zum Ende, Bestwert
 });
 
 await scenario("Aufräumen: kein „Geschrieben“, keine Hinweise; alte Vokabeltest-Sammlung im Archiv", async () => {
-  const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const day = n => iso(n);
   const b0 = { open: true, version: 6 };
   const bb = new MockBackend(b0); bb.db.klausuren.forEach(k => { k.user_id = "aaaaaaaa-0000-4000-8000-000000000001"; });
   bb.db.klausuren.push({ id: "11111111-aaaa-4aaa-8aaa-0000000000bb", fach: "Französisch", thema: "Vokabeltest: Unité 1", datum: day(-3), themen: [], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: ["Unité 1"], topics_migrated: true, user_id: "aaaaaaaa-0000-4000-8000-000000000001" });
@@ -702,7 +702,7 @@ await scenario("Aufräumen: kein „Geschrieben“, keine Hinweise; alte Vokabel
 });
 
 await scenario("Deutsch Extrem-Modus: einrichten, alle 8 Bereiche am Handy, speichern ohne Duplikate", async () => {
-  const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const day = n => iso(n);
   const EX = "0bf7d143-fdb2-45f2-9633-44e33dfb8a98";
   const b = new MockBackend({ open: true, version: 6 }); b.db.klausuren.forEach(k => { k.user_id = "aaaaaaaa-0000-4000-8000-000000000001"; });
   b.db.klausuren.push({ id: EX, fach: "Deutsch", thema: "Kommunikationsanalyse", datum: day(1), uhrzeit: "07:55", nr: 1, themen: [], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: [], topics_migrated: true, user_id: "aaaaaaaa-0000-4000-8000-000000000001" });
@@ -774,7 +774,7 @@ await scenario("Deutsch Extrem-Modus: einrichten, alle 8 Bereiche am Handy, spei
 
 await scenario("Inhalts-Pakete: Kleidung-Vokabeln, Englisch archiviert, leichte Wörter, Mathe & Französisch – nur einmal", async () => {
   const b = new MockBackend({ packs: true });
-  const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const day = n => iso(n);
   b.db.klausuren = b.db.klausuren.filter(k => k.fach !== "Englisch");   // Englisch-Klausur vorbei
   b.db.klausuren.push({ id: "11111111-aaaa-4aaa-8aaa-0000000000m1", fach: "Mathe", thema: "Graphen, lineare Funktionen", datum: day(9), themen: [{ id: "a", text: "Grafen", done: false }, { id: "b", text: "linear", done: false }], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: [], topics_migrated: false });
   b.db.klausuren.push({ id: "11111111-aaaa-4aaa-8aaa-0000000000f1", fach: "Französisch", thema: "Klausur Nr. 1", datum: day(12), themen: [], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: [], topics_migrated: true });
@@ -868,7 +868,7 @@ await scenario("Vokabeln lernen: Sprache antippen, Kenne ich schon, Hören-Spiel
 
 await scenario("Klausur-Modus: eigene Seite je Klausur, nur ihre Vokabeln, Artikel/Pronomen/Verb-Puzzle, verschwindet nach der Klausur", async () => {
   const b = new MockBackend();
-  const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const day = n => iso(n);
   const FK = "11111111-aaaa-4aaa-8aaa-0000000000f2";
   b.db.klausuren.push({ id: FK, fach: "Französisch", thema: "Les vêtements", datum: day(6), themen: [], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: ["Unité 1"], topics_migrated: true });
   let n = 100; [["une casquette", "die Kappe"], ["un short", "die Shorts"], ["la jupe", "der Rock"], ["le pull", "der Pullover"]].forEach(([w, m]) => b.db.vokabeln.push({ id: n++, begriff: w, bedeutung: m, sprache: "Unité 1", level: 0, next: day(0) }));
@@ -956,8 +956,8 @@ await scenario("Klausur-Modus: eigene Seite je Klausur, nur ihre Vokabeln, Artik
   await page.click('[data-xpgoal="50"]'); await page.waitForTimeout(300); assert.equal(await page.evaluate(() => xpGoal()), 50);
   // nach der Klausur: Modus weg
   await page.evaluate(id => { const k = klById(id); k.punkte = 11; bump(); }, FK);
-  await go(page, `#/klausur/${FK}`); await page.waitForSelector(".empty");
-  assert.ok((await page.textContent("#view")).includes("Klausur abgehakt"));
+  await go(page, `#/klausur/${FK}`); await page.waitForSelector(".rb-note");
+  assert.ok((await page.textContent(".rb-note")).includes("11"), "Rückblick mit Note"); assert.equal(await page.$(".km-now"), null, "kein „Jetzt lernen“ mehr");
   await go(page, "#/dashboard"); await page.waitForSelector(".dsh");
   assert.ok(!(await page.$(`.dsh-ex[href="#/klausur/${FK}"]`)), "kein Eintrag mehr im Dashboard");
   await ctx.close();
@@ -965,7 +965,7 @@ await scenario("Klausur-Modus: eigene Seite je Klausur, nur ihre Vokabeln, Artik
 
 await scenario("Lektion (Duolingo-Stil): Bilder, Übersetzen, Paare, Lücke, Satz bauen, Hören – Fehler kommen wieder, XP gespeichert", async () => {
   const b = new MockBackend();
-  const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const day = n => iso(n);
   const src = (await import("node:fs")).readFileSync(new URL("../js/content-packs.js", import.meta.url), "utf8");
   const vet = [...src.matchAll(/\["([^"]+)", "([^"]+)"\]/g)].slice(0, 51);
   const COL = "cccccccc-0000-4000-8000-0000000000f3";
@@ -1064,7 +1064,7 @@ await scenario("Push-Erinnerungen: Gerät anmelden, Hinweis ohne Server, Probe-N
 
 await scenario("Mathe ohne Tippen: Videos abhaken, Graphen-Quiz, Papier-Modus; Noten antippen; neue Handy-Leiste", async () => {
   const b = new MockBackend({ packs: true });
-  const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const day = n => iso(n);
   const MK = "11111111-aaaa-4aaa-8aaa-0000000000m9";
   b.db.klausuren.push({ id: MK, fach: "Mathe", thema: "Graphen", datum: day(8), themen: [], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: [], topics_migrated: true });
   const { ctx, page } = await open(b, { viewport: { width: 390, height: 844 } }); await login(page);
@@ -1324,15 +1324,16 @@ await scenario("Französisch-Kurs: Modus Schwer – nur aus dem Kopf, keine Hilf
 });
 
 await scenario("Klausur geschrieben: Knopf im Klausur-Modus, Note eintragen, verschwindet aus Übersicht und Menü, Checkliste bleibt zum Wiederholen", async () => {
-  const b = new MockBackend(); const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const b = new MockBackend(); const day = n => iso(n);
   const MK1 = "11111111-aaaa-4aaa-8aaa-0000000000m9";
   b.db.klausuren.push({ id: MK1, fach: "Mathe", thema: "Funktionen", datum: day(0), themen: [], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: [], topics_migrated: true });
   const { ctx, page } = await open(b, { viewport: { width: 390, height: 844 } }); await login(page);
   await page.waitForSelector(`.dsh-ex[href="#/klausur/${MK1}"]`);
   assert.ok(await page.evaluate(() => upcomingKL().some(k => /Mathe/.test(k.fach))));
   await go(page, "#/klausur/" + MK1); await page.waitForSelector("#km_written"); await shot(page, "kg-01-knopf");
-  await page.click("#km_written"); await page.waitForSelector("text=Klausur abgehakt");
-  assert.ok(await page.$('a[href="#/noten"]'), "Note eintragen angeboten"); await shot(page, "kg-02-geschrieben");
+  await page.click("#km_written"); await page.waitForSelector("#rb_note");
+  assert.ok((await page.textContent(".rb-note")).includes("Note noch offen"), "Rückblick mit offener Note"); await shot(page, "kg-02-geschrieben");
+  await page.click("#rb_note"); await page.waitForSelector('.modal [data-pt="11"]'); await page.keyboard.press("Escape"); await page.waitForSelector(".modal", { state: "detached" });
   await page.evaluate(() => Api.idle()); await page.waitForTimeout(800); await page.evaluate(() => Api.idle());
   assert.ok(b.db.einstellungen.find(x => x.key === "kl_geschrieben").value[MK1], "gespeichert");
   assert.equal(b.db.klausuren.find(k => k.id === MK1).datum, day(0), "Datum unverändert, nichts gelöscht");
@@ -1342,7 +1343,7 @@ await scenario("Klausur geschrieben: Knopf im Klausur-Modus, Note eintragen, ver
 });
 
 await scenario("Inhalts-Paket „Mathe geschrieben“: heutige Mathe-Klausur wird markiert, spätere bleibt", async () => {
-  const b = new MockBackend({ packs: true }); const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const b = new MockBackend({ packs: true }); const day = n => iso(n);
   b.db.klausuren.push({ id: "11111111-aaaa-4aaa-8aaa-0000000000m7", fach: "Mathe", thema: "Funktionen", datum: day(0), themen: [], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: [], topics_migrated: true });
   b.db.klausuren.push({ id: "11111111-aaaa-4aaa-8aaa-0000000000m8", fach: "Mathe", thema: "2. Klausur", datum: day(30), themen: [], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: [], topics_migrated: true });
   const { ctx, page } = await open(b); await login(page);
@@ -1353,7 +1354,7 @@ await scenario("Inhalts-Paket „Mathe geschrieben“: heutige Mathe-Klausur wir
 });
 
 await scenario("Handy: Fächer-Leiste, Fach-Seite, Fehlerheft aus Mathe und Drill – üben, bis die Fehler weg sind", async () => {
-  const b = new MockBackend(); const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const b = new MockBackend(); const day = n => iso(n);
   b.db.klausuren.push({ id: "11111111-aaaa-4aaa-8aaa-0000000000f3", fach: "Französisch", thema: "Klausur Nr. 1", datum: day(5), themen: [], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: [], topics_migrated: true });
   const { ctx, page } = await open(b, { viewport: { width: 390, height: 844 } }); await login(page);
   const noScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
@@ -1362,8 +1363,10 @@ await scenario("Handy: Fächer-Leiste, Fach-Seite, Fehlerheft aus Mathe und Dril
   assert.equal(await page.$eval(".fa-row b", e => e.textContent), "Französisch", "Fach mit nächster Klausur zuerst (in 5 Tagen)");
   assert.ok(await noScroll()); await shot(page, "fa-01-faecher");
   await page.click('.fa-row:has-text("Französisch")'); await page.waitForSelector(".km-hero");
-  assert.equal(await page.textContent(".km-hero h1"), "Französisch", "Fach mit Klausur → direkt die Klausur-Seite");
-  assert.ok(await page.$('.km-tile[data-kmgo="drill"]'), "Grammatik-Drill als Kachel auf der Fach-Seite"); assert.ok(await noScroll()); await shot(page, "fa-02-fach");
+  assert.equal(await page.textContent(".km-hero h1"), "Französisch");
+  assert.equal(await page.getAttribute(".fl-list > :first-child", "href"), "#/klausur/11111111-aaaa-4aaa-8aaa-0000000000f3", "die nächste Klausur steht oben in der Fach-Liste");
+  assert.ok(await page.$('.fl-list a[href="#/drill"]'), "Grammatik-Drill in der Fach-Liste"); assert.ok(await noScroll()); await shot(page, "fa-02-fach");
+  await page.click('.fl-list a[href^="#/klausur/"]'); await page.waitForSelector('.km-tile[data-kmgo="drill"]'); assert.ok(await noScroll(), "Klausur-Seite ohne Querscrollen");
   // Mathe: eine Aufgabe falsch → Fehlerheft
   await go(page, "#/mathe/ck-8"); await page.waitForSelector("[data-mkstart]"); await page.click("[data-mkstart]"); await page.waitForSelector(".mk-q");
   const it = await page.evaluate(() => MKR.items[MKR.i]); await page.fill('[data-mkin="0"]', "777"); await page.click("#mk_check"); await page.waitForSelector(".les-foot.bad");
@@ -1385,7 +1388,7 @@ await scenario("Handy: Fächer-Leiste, Fach-Seite, Fehlerheft aus Mathe und Dril
 });
 
 await scenario("Eigene Checkliste: Foto vom Themenzettel → KI-Checkliste, selbst eintippen, Kann-ich; Rechenweg per Foto prüfen", async () => {
-  const b = new MockBackend(); const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const b = new MockBackend(); const day = n => iso(n);
   const FK = "11111111-aaaa-4aaa-8aaa-0000000000f4", DK = "11111111-aaaa-4aaa-8aaa-0000000000d4";
   b.db.klausuren.push({ id: FK, fach: "Französisch", thema: "Klausur Nr. 2", datum: day(12), themen: [], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: [], topics_migrated: true });
   b.db.klausuren.push({ id: DK, fach: "Deutsch", thema: "Lyrik", datum: day(20), themen: [], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: [], topics_migrated: true });
@@ -1425,7 +1428,7 @@ await scenario("Klausurplan Nr. 2: 7 schriftliche Klausuren eingetragen, vorab a
   const b = new MockBackend({ packs: true });
   b.db.klausuren.push({ id: "11111111-aaaa-4aaa-8aaa-0000000000e2", fach: "Englisch", thema: "Klausur Nr. 2 (E5-GK4, Sopko)", nr: 2, datum: "2026-12-03", themen: [], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: [], topics_migrated: true });
   b.db.klausuren.push({ id: "11111111-aaaa-4aaa-8aaa-0000000000d2", fach: "Deutsch", thema: "Lyrik", datum: "2026-12-17", themen: [], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: [], topics_migrated: true });
-  const { ctx, page } = await open(b); await login(page);
+  const { ctx, page } = await open(b, { now: "2026-11-19T08:00:00" }); await login(page);
   await page.waitForFunction(() => (setting("packs_done", {}) || {})["klausurplan-2-ef"] && !PACKS_RUNNING, null, { timeout: 15000 });
   await page.evaluate(() => Api.idle());
   const kl = b.db.klausuren;
@@ -1456,7 +1459,7 @@ await scenario("Klausuren in mündlichen Fächern (Chemie, SoWi) werden ausgeble
 });
 
 await scenario("Immer Klausur-Seite statt Klausur-Modus, Checkliste-Aufforderung, Bearbeiten, Abhaken → Note eintragen, Auto-Weiter, Einstellungen", async () => {
-  const b = new MockBackend({ autoWeiter: true }); const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const b = new MockBackend({ autoWeiter: true }); const day = n => iso(n);
   const PK = "11111111-aaaa-4aaa-8aaa-0000000000p3";
   b.db.klausuren.push({ id: PK, fach: "Physik", thema: "Klausur Nr. 2 (PH-GK2)", nr: 2, datum: day(10), description: "Klausur Nr. 2 · 3.–4. Stunde · Raum folgt", themen: [], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: [], topics_migrated: true });
   const { ctx, page } = await open(b, { viewport: { width: 390, height: 844 } }); await login(page);
@@ -1464,9 +1467,9 @@ await scenario("Immer Klausur-Seite statt Klausur-Modus, Checkliste-Aufforderung
   assert.ok(await page.evaluate(() => getComputedStyle(document.querySelector("button")).touchAction === "manipulation"), "kein Doppeltipp-Zoom");
   // Startseite: Checkliste fehlt
   await page.waitForSelector(".dsh-checks"); assert.ok((await page.textContent(".dsh-checks")).includes("Physik"));
-  // Fach → direkt die Klausur-Seite (kein eigener Klausur-Modus mehr)
-  await go(page, "#/fach/Physik"); await page.waitForSelector(".km-hero");
-  assert.ok(page.url().includes("#/klausur/" + PK)); assert.equal(await page.textContent(".km-hero h1"), "Physik"); assert.ok((await page.textContent(".km-hero .eyebrow")).includes("3.–4. Stunde"));
+  // Fach → Klausur oben in der Liste → Klausur-Seite (kein eigener Klausur-Modus mehr)
+  await go(page, "#/fach/Physik"); await page.click('.fl-list a[href="#/klausur/' + PK + '"]'); await page.waitForSelector("#km_edit");
+  assert.ok(page.url().includes("#/klausur/" + PK)); assert.equal(await page.textContent(".km-hero h1"), "Physik"); assert.ok((await page.textContent(".km-hero .eyebrow")).includes("09:50 Uhr"), "„3.–4. Stunde“ wird zur Uhrzeit");
   assert.equal(await page.$("text=Klausur-Modus"), null, "das Wort Klausur-Modus taucht nicht mehr auf");
   assert.ok(await page.$(".km-ask .kc-file"), "Aufforderung: Checkliste eintippen oder Foto"); assert.ok(await page.$(".fa-extras"), "Hausaufgaben und Noten auf derselben Seite");
   assert.ok(await noScroll()); await shot(page, "st-01-klausurseite");
@@ -1486,7 +1489,7 @@ await scenario("Immer Klausur-Seite statt Klausur-Modus, Checkliste-Aufforderung
   await go(page, "#/klausur/" + PK); await page.waitForSelector("#km_edit"); await page.click("#km_edit"); await page.waitForSelector("#ek_raum"); await page.fill("#ek_raum", "B12"); await page.click("#ek_save"); await page.waitForSelector(".km-hero"); await page.waitForTimeout(300);
   assert.ok((await page.textContent(".km-hero .eyebrow")).includes("B12"));
   // Abhaken → weg → Startseite: Note eintragen
-  await page.click("#km_written"); await page.waitForSelector("text=Klausur abgehakt");
+  await page.click("#km_written"); await page.waitForSelector("#rb_note");
   await go(page, "#/dashboard"); await page.waitForSelector(".dsh-grades"); assert.equal(await page.$('.dsh-ex[href="#/klausur/' + PK + '"]'), null);
   await page.click('[data-klres="' + PK + '"]'); await page.waitForSelector(".modal"); await shot(page, "st-03-note");
   await page.click('.modal [data-pt="11"]'); await page.click('.modal .mf .btn.primary'); await page.waitForTimeout(500);
@@ -1509,7 +1512,7 @@ await scenario("Immer Klausur-Seite statt Klausur-Modus, Checkliste-Aufforderung
 });
 
 await scenario("Physik-Lernplan: Checkliste Kinematik + Plan bis zur Klausur, Üben je Punkt, Fehler ins Fehlerheft, Probeklausur-Lösungen", async () => {
-  const b = new MockBackend({ packs: true }); const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const b = new MockBackend({ packs: true }); const day = n => iso(n);
   const PK = "11111111-aaaa-4aaa-8aaa-0000000000p9";
   b.db.klausuren.push({ id: PK, fach: "Physik", thema: "Klausur (PH-GK2, Huba)", nr: 2, datum: day(5), themen: [], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: [], topics_migrated: true });
   const { ctx, page } = await open(b, { viewport: { width: 390, height: 844 }, now: "2026-11-19T08:00:00" }); await login(page);
@@ -1566,7 +1569,7 @@ await scenario("Physik-Lernplan: Checkliste Kinematik + Plan bis zur Klausur, Ü
 
 await scenario("Erdkunde + Englisch: Lernkurse passend zum Unterricht, Fachbegriffe/Vokabeln eintippen, Probe-Klausur", async () => {
   const b = new MockBackend({ packs: true });
-  const { ctx, page } = await open(b, { viewport: { width: 1280, height: 860 } }); await login(page);
+  const { ctx, page } = await open(b, { viewport: { width: 1280, height: 860 }, now: "2026-12-03T15:00:00" }); await login(page);
   await page.waitForFunction(() => typeof upcomingKL === "function" && upcomingKL().some(k => k.fach === "Erdkunde"), null, { timeout: 15000 });
   const ek = await page.evaluate(() => upcomingKL().find(k => k.fach === "Erdkunde").id);
   await go(page, "#/klausur/" + ek); await page.waitForSelector('.km-tile[data-kmgo="kurs:erdkunde"]');
@@ -1595,6 +1598,245 @@ await scenario("Erdkunde + Englisch: Lernkurse passend zum Unterricht, Fachbegri
   await page.evaluate(() => { MKR = null; });
   await go(page, "#/mathe/test?f=en"); await page.waitForSelector("#mkt_start"); assert.ok((await page.textContent("h1")).includes("Englisch"));
   await ctx.close();
+});
+
+/* ---------- Klausurtraining, Klausurtag, Speichern ohne Netz (ausgedachter Beispielkurs) ---------- */
+const TK = "11111111-aaaa-4aaa-8aaa-0000000000b1";
+function mitTraining(b, datum, aendern) {
+  const raw = JSON.parse(readFileSync(new URL("./kurs-beispiel.json", import.meta.url), "utf8"));
+  const a = (id, titel, min, punkte) => ({ id, titel, quelle: "Testblatt", min, punkte, teile: [{ n: "a", q: "Bestimmen Sie x mit x + 1 = 3.", felder: [{ typ: "zahl", l: "x", a: 2, fehler: [[4, "Du hast addiert statt abgezogen."]] }], hilfe: ["Zieh auf beiden Seiten 1 ab."], weg: [["x + 1 = 3", "Ansatz", "− 1"], ["x = 2"]] }] });
+  raw.chapters[0].sec.push({ h: "Befehle", tbl: [["Gesucht", "Ansatz aufs Blatt", "Befehl"], ["Schnittpunkte zweier Graphen", "f(x) = g(x)", "Löse(f(x)=g(x), x) oder Schneide(f, g)"]] }, { h: "Operatoren", tbl: [["Operator", "Bedeutung", "Aufschreiben"], ["bestimmen, ermitteln", "Ergebnis mit Weg", "Ansatz und Rechnung"]] });
+  const training = { titel: "Klausurtraining", bloecke: [{ id: "b1", titel: "Eins", aufgaben: [a("t1", "Kurz", 5, ["1"]), Object.assign(a("t2", "Mittel", 12, ["1", "2"]), { mit: true })] }, { id: "b2", titel: "Zwei", aufgaben: [a("t3", "Lang", 20, ["2"])] }] };
+  b.db.klausuren.push({ id: TK, fach: "Biologie", thema: "Zelle", datum, uhrzeit: "11:45", themen: [], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: [], topics_migrated: true });
+  Object.assign(raw, { klausur_id: TK, datum, training }); if (aendern) aendern(raw, b.db.klausuren.at(-1)); b.db.einstellungen.push({ key: "kursdb_beispiel-bio", value: raw });
+}
+const einst = (b, key) => (b.db.einstellungen.find(r => r.key === key) || {}).value;
+const bisDb = async (b, key, fn) => { for (let i = 0; i < 40; i++) { if (fn(einst(b, key))) return true; await new Promise(r => setTimeout(r, 100)); } return false; };
+
+await scenario("Klausurtraining: Rückmeldung zum Fehler, Hinweis, Neuladen behält alles, Abhaken, Runde nach Zeit", async () => {
+  const b = new MockBackend(); mitTraining(b, "2027-03-12");
+  const { ctx, page } = await open(b, { viewport: { width: 390, height: 800 }, now: "2027-03-10T16:00:00" }); await login(page);
+  const breit = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
+  assert.match(await page.textContent(".dsh-now"), /Aufgabe 2: Mittel/, "die wichtigste Aufgabe steht im Tagesplan ganz oben");
+  await go(page, "#/training/beispiel-bio"); await page.waitForSelector(".tr-hero"); assert.ok(await breit(), "Übersicht ohne Querscrollen");
+  assert.match(await page.getAttribute(".tr-hero-a .btn.primary", "href"), /a=t2$/, "zuerst die Aufgabe, die zwei offene Punkte übt");
+  await page.click(".tr-hero-a .btn.primary"); await page.waitForSelector(".tr-sheet"); assert.ok(await breit(), "Aufgabe ohne Querscrollen");
+  // Hilfen: Befehle ganz zu sehen (auch am Handy), Operator antippen erklärt, was verlangt ist
+  await page.click(".ggb summary"); assert.deepEqual(await page.$$eval(".ggb .tr-tb code", x => x.map(e => e.textContent)), ["Löse(f(x)=g(x), x)", "Schneide(f, g)"]);
+  assert.ok(await page.$$eval(".ggb .tr-tb code", x => x.every(e => e.getBoundingClientRect().right <= innerWidth - 16)), "kein Befehl abgeschnitten");
+  await page.click(".tr-op"); assert.match(await page.textContent(".tr-opx"), /Ergebnis mit Weg/);
+  const feld = ".tr-feld input", stand = () => einst(b, "kurs_training") || {};
+  await page.fill(feld, "4"); await page.click(".tr-pr"); assert.match(await page.textContent(".tr-fb"), /addiert statt abgezogen/, "Rückmeldung passt zum Fehler");
+  // Abgleich im Hintergrund: Eingetipptes und Rückmeldung bleiben stehen
+  await page.fill(feld, "3"); await page.click(".tr-pr"); await page.evaluate(() => route({ still: true })); assert.equal(await page.inputValue(feld), "3"); assert.match(await page.textContent(".tr-fb"), /Noch nicht richtig/);
+  await page.reload(); await page.waitForSelector(".tr-sheet"); assert.equal(await page.inputValue(feld), "3", "nach dem Neuladen noch da");
+  await page.click("[data-hilfe]"); assert.match(await page.textContent(".tr-hl"), /beiden Seiten/);
+  await page.fill(feld, "2"); await page.click(".tr-pr"); await page.waitForSelector(".tr-teil.ok"); assert.ok(await page.isVisible(".tr-heft"), "richtig → Musteraufschrieb zum Vergleichen");
+  await page.click('[data-fertig="ok"]'); assert.ok(await bisDb(b, "kurs_training", v => v && (v["beispiel-bio:t2"] || {}).s === "ok"), "gespeichert");
+  // Runde nach Zeit: nur, was hineinpasst; am Ende die Zusammenfassung
+  await go(page, "#/training/beispiel-bio"); await page.waitForSelector('[data-runde="10"]'); await page.click('[data-runde="10"]'); await page.waitForSelector(".tr-sheet");
+  assert.match(await page.textContent(".tr-cnt"), /Runde: 1 von 1/); assert.match(await page.textContent("h1"), /Kurz/, "10 Minuten → die kurze Aufgabe");
+  await page.click('[data-fertig="ok"]'); assert.match(await page.textContent('[data-fertig="ok"]'), /Trotzdem/, "nicht aus Versehen abhaken"); assert.ok(!stand()["beispiel-bio:t1"]);
+  await page.click('[data-fertig="nochmal"]'); await page.waitForSelector(".tr-rende"); assert.match(await page.textContent(".tr-rende"), /kommt noch einmal dran/);
+  assert.equal(stand()["beispiel-bio:t1"].s, "nochmal"); assert.equal(stand()["beispiel-bio:t2"].s, "ok", "der andere Haken bleibt"); await shot(page, "tr-01-runde");
+  await ctx.close();
+});
+
+await scenario("Übungsrunde: Begriff verwechselt → sagt, wozu die Antwort gehört, und fragt denselben noch einmal", async () => {
+  const b = new MockBackend(); mitTraining(b, "2027-03-12");   // der Lernplan des Beispielkurses endet an diesem Tag
+  const { ctx, page } = await open(b, { viewport: { width: 390, height: 800 }, now: "2027-03-10T16:00:00" }); await login(page);
+  await page.waitForFunction(() => STATE.loaded && kursById("beispiel-bio")); await page.evaluate(() => mkStart("ku:beispiel-bio:zelle")); await page.waitForSelector(".mk-q");
+  const setze = art => page.evaluate(a => { const k = Object.keys(MK.GEN).find(x => x.startsWith("kd.beispiel-bio:" + a + "_")); MKR.items = [1, 2, 3, 4].map(() => MK.make(k, 1)); MKR.i = 0; MKR.ui = {}; MKR.retries = {}; route(); const o = MKR.items[0]; return { prompt: o.prompt, falsch: o.opts ? o.opts.findIndex((_, i) => i !== o.answer) : 0, von: o.von ? Object.values(o.von) : o.andere.map(t => t[0]) }; }, art);
+  const nochmal = () => page.evaluate(() => { const r = MKR.items.filter(x => x.retry); return r.length === 1 && r[0].prompt === MKR.items[0].prompt; });
+  const d = await setze("def"); await page.waitForTimeout(150); await page.click('[data-mkc="' + d.falsch + '"]'); await page.click("#mk_check"); await page.waitForSelector(".mk-verw");
+  const t = await page.textContent(".mk-verw"); assert.ok(d.von.some(x => t.includes("„" + x + "“")), t); assert.ok(await nochmal(), "derselbe Begriff kommt wieder"); await shot(page, "ue-01-verwechselt");
+  const w = await setze("beg"); await page.waitForTimeout(150); await page.fill("[data-mkin]", w.von[0]); await page.click("#mk_check"); await page.waitForSelector(".mk-verw");
+  assert.ok((await page.textContent(".mk-verw")).includes(w.von[0])); assert.ok(await nochmal(), "auch beim Eintippen");
+  assert.ok(await bisDb(b, "fehlerheft", v => Array.isArray(v) && v.length === 2), "beide im Fehlerheft"); await ctx.close();
+});
+
+await scenario("Klausurtag: Karte mit Uhrzeit, Tasche packen, Merkblatt, danach abhaken", async () => {
+  const b = new MockBackend(); mitTraining(b, "2027-03-12");
+  const { ctx, page } = await open(b, { viewport: { width: 390, height: 800 }, now: "2027-03-12T07:05:00" }); await login(page);
+  const karte = await page.textContent(".dsh-now.heute"); assert.ok(karte.includes("Biologie-Klausur") && karte.includes("11:45"), "Klausur von heute mit Uhrzeit");
+  assert.ok(await page.$('.dsh-now.heute a[href="#/kurs/beispiel-bio?k=merkblatt"]'), "Merkblatt einen Tipp entfernt"); await shot(page, "kt-01-morgens");
+  await page.click("[data-pack]"); await page.waitForSelector("[data-pk]"); const n = await page.$$eval("[data-pk]", x => x.length);
+  for (let i = 0; i < n; i++) await page.click('[data-pk="' + i + '"]');
+  assert.equal(await page.$$eval('[data-pk][aria-checked="true"]', x => x.length), n); await page.click("#pk_ok"); await page.waitForSelector(".modal", { state: "detached" });
+  await page.waitForFunction(() => document.querySelector("[data-pack]").textContent.includes("✓")); await page.waitForTimeout(300);
+  assert.ok(b.db.klausuren.find(k => k.id === TK).mitnehmen.every(x => x.done), "Packliste gespeichert");
+  // Nach der letzten Klausurstunde: nur noch abhaken, kein „Lies vorher …“
+  await page.clock.setFixedTime(new Date("2027-03-12T14:00:00")); await page.evaluate(() => route()); await page.waitForTimeout(200);
+  const nachher = await page.textContent(".dsh-now.heute"); assert.ok(/Hast du sie geschrieben/.test(nachher) && !/Lies vorher/.test(nachher), nachher); assert.ok(!(await page.$(".dsh-now.heute [data-pack]")), "Tasche nicht mehr nötig");
+  await page.click("[data-klfertig]"); await page.waitForSelector(".dsh-now.heute", { state: "detached" }); assert.ok(await bisDb(b, "kl_geschrieben", v => v && v[TK]), "abgehakt");
+  await ctx.close();
+});
+
+await scenario("Vorabend: Merkblatt gelesen und Tasche stehen im Plan, „Später“ lässt einen Schritt ruhen", async () => {
+  const b = new MockBackend(); mitTraining(b, "2027-03-12");
+  const { ctx, page } = await open(b, { now: "2027-03-11T21:30:00" }); await login(page);
+  const plan = () => page.evaluate(() => todayPlan().items.map(i => i.kind + (i.done ? "✓" : "")));
+  const vorher = await plan(); assert.ok(vorher.indexOf("sheet") >= 0 && vorher.indexOf("sheet") < vorher.indexOf("training"), "nach 21 Uhr zuerst Merkblatt und Tasche: " + vorher);
+  await go(page, "#/kurs/beispiel-bio?k=merkblatt"); await page.click("#ku_gelesen"); await page.waitForSelector(".dsh"); assert.ok((await plan()).includes("sheet✓"), "gelesen zählt im Plan");
+  await page.evaluate(() => { planSetzen("training:" + "11111111-aaaa-4aaa-8aaa-0000000000b1", "spaeter", addDays(todayISO(), 3)); route(); }); assert.ok(!(await plan()).some(x => x.startsWith("training")), "zurückgestellt");
+  await ctx.close();
+});
+
+await scenario("Ohne Netz: Haken bleiben auf dem Gerät, übersehen nichts und kommen später nach", async () => {
+  const b = new MockBackend(); mitTraining(b, "2027-03-12");
+  const { ctx, page } = await open(b, { now: "2027-03-10T16:00:00" }); await login(page);
+  await go(page, "#/training/beispiel-bio?a=t1"); await page.waitForSelector(".tr-sheet"); b.offline = true;
+  await page.click('[data-fertig="nochmal"]'); await page.waitForFunction(() => spZahl() > 0 && !/a=t1/.test(location.hash)); assert.ok(!einst(b, "kurs_training"), "noch nicht auf dem Server");
+  await go(page, "#/training/beispiel-bio"); await page.waitForSelector(".tr-hero"); assert.equal(await page.evaluate(() => (setting("kurs_training", {})["beispiel-bio:t1"] || {}).s), "nochmal", "hier gilt es sofort");
+  // Inzwischen hat ein anderes Gerät eine andere Aufgabe abgehakt: beides muss am Ende da sein
+  b.db.einstellungen.push({ key: "kurs_training", value: { "beispiel-bio:t3": { s: "ok", d: "2027-03-10" } }, updated: "2027-03-10T15:05:00Z" });
+  b.offline = false; await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  assert.ok(await bisDb(b, "kurs_training", v => v && v["beispiel-bio:t1"] && v["beispiel-bio:t3"]), "nachgereicht, ohne das andere Gerät zu überschreiben");
+  await page.waitForFunction(() => spZahl() === 0); await ctx.close();
+});
+
+await scenario("Ohne Netz gelernt: Nach dem Wiederöffnen steht alles da, und beim langen Nachreichen springt nichts zurück", async () => {
+  const b = new MockBackend(); b.db.lernlog = []; b.db.hausaufgaben = Array.from({ length: 6 }, (_, i) => ({ id: "o" + i, aufgabe: "Aufgabe " + i, fach: "Mathe", faellig: iso(1), dauer: 5, prio: "Mittel", done: false, typ: "hausaufgabe" }));
+  const { ctx, page } = await open(b); await login(page); await page.waitForFunction(() => !SYNCING && STATE.syncedAt); b.offline = true;
+  const neuOeffnen = async () => { await page.reload(); await page.waitForFunction(() => STATE.loaded && STATE.offline); }, fertig = () => page.evaluate(() => STATE.hw.filter(h => h.done).length);
+  await neuOeffnen(); await go(page, "#/aufgaben"); for (let i = 0; i < 6; i++) { await page.click('[data-done="o' + i + '"]'); await page.waitForFunction(n => STATE.hw.filter(h => h.done).length === n, i + 1); }
+  // Wechsel zu einer anderen App: Das iPhone räumt die Seite danach oft weg
+  await page.evaluate(() => { Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true }); document.dispatchEvent(new Event("visibilitychange")); });
+  await neuOeffnen(); assert.equal(await fertig(), 6, "auch nach dem Wiederöffnen erledigt"); const n = await page.evaluate(() => Api.pending); assert.ok(n >= 12, "wartet auf dem Gerät: " + n);
+  // Wieder Netz, aber langsam: Das Nachreichen dauert länger als 10 Sekunden
+  b.langsam = 1500; b.offline = false; await go(page, "#/dashboard"); await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await page.waitForFunction(() => /Änderungen werden synchronisiert/.test((document.querySelector(".notice") || {}).textContent)); let min = 6;
+  for (let i = 0; i < 200 && await page.evaluate(() => SYNCING || Api.pending || !STATE.syncedAt); i++) { min = Math.min(min, await fertig()); await page.waitForTimeout(200); }
+  assert.equal(Math.min(min, await fertig()), 6, "kein Haken springt zurück"); assert.equal(b.db.hausaufgaben.filter(h => h.done).length, 6); assert.equal(b.db.lernlog.filter(l => l.art === "aufgabe").length, 6, "Lernzeit nur einmal"); await ctx.close();
+});
+
+await scenario("Langsames Netz: Nach „Kann ich“ und am Ende einer Runde geht es sofort weiter, ein Doppeltipp zählt nur einmal", async () => {
+  const b = new MockBackend(); mitTraining(b, "2027-03-12");
+  const { ctx, page } = await open(b, { viewport: { width: 390, height: 800 }, now: "2027-03-10T16:00:00" }); await login(page);
+  await go(page, "#/training/beispiel-bio?a=t1"); await page.waitForSelector(".tr-sheet"); b.langsam = 1200;
+  assert.ok(await page.evaluate(() => { document.querySelector('[data-fertig="nochmal"]').click(); return new Promise(r => setTimeout(() => r(!/a=t1/.test(location.hash)), 300)); }), "schon bei der nächsten Aufgabe");
+  assert.ok(!einst(b, "kurs_training"), "der Server hat es da noch nicht");
+  await page.evaluate(() => mkStart("ku:beispiel-bio:zelle")); await page.waitForSelector(".mk-q");
+  await page.evaluate(() => { MKR.items = [MKR.items.find(x => x.opts) || MK.make("kd.beispiel-bio:quiz_zelle", 1)]; MKR.i = 0; MKR.ui = {}; route(); }); await page.waitForTimeout(150);
+  await page.evaluate(() => document.querySelectorAll(".les-opt")[MKR.items[0].answer].click()); await page.click("#mk_check"); await page.waitForSelector("#mk_next");
+  const vorher = await page.evaluate(() => xpTotal()); await page.evaluate(() => { const n = document.getElementById("mk_next"); n.click(); n.click(); }); await page.waitForSelector(".les-done", { timeout: 800 });
+  assert.equal(await page.evaluate(v => xpTotal() - v - MKR.xp, vorher), 0, "XP nur einmal");
+  b.langsam = 0; await page.waitForFunction(() => spZahl() === 0); assert.equal(einst(b, "kurs_training")["beispiel-bio:t1"].s, "nochmal"); assert.equal(einst(b, "xp_total"), await page.evaluate(() => xpTotal())); await ctx.close();
+});
+
+await scenario("Vokabeln: Hat sich viel angesammelt, gibt es jeden Tag ein Paket mit 20 Wörtern", async () => {
+  const b = new MockBackend(); for (let i = 0; i < 60; i++) b.db.vokabeln.push({ id: 500 + i, begriff: "le mot " + i, bedeutung: "das Wort " + i, sprache: "Unité 1", level: 2, next: "2026-01-01" });
+  b.db.vokabeln.slice(-60).forEach(v => { v.interval_days = 2; v.reps = 2; v.next_review_at = "2026-01-01T00:00:00.000Z"; });
+  const { ctx, page } = await open(b, { viewport: { width: 390, height: 800 } }); await login(page);
+  await go(page, "#/vokabeln"); await page.waitForSelector(".vl-lang"); const t = await page.textContent("#view");
+  assert.match(t, /Heute: 20 Wörter wiederholen/); assert.match(await page.textContent('[data-vlearn="fr"]'), /Paket für heute: 20 Wörter/, "derselbe Umfang auf dem großen Knopf");
+  await page.click('[data-vlearn="fr"]'); await page.waitForFunction(() => TS && TS.status === "active"); assert.equal(await page.evaluate(() => new Set(TS.queue ? TS.queue.map(x => x.vocab_id) : TS.items.map(x => x.vocab_id)).size), 20, "die Runde hat genau 20 Wörter");
+  await ctx.close();
+});
+
+await scenario("Rechenteile: Fehlerheft je Begriff, Noten nur einmal, Teilaufgaben, Checklisten-Namen, Ferien", async () => {
+  const b = new MockBackend(); const { ctx, page } = await open(b, { now: "2026-12-22T18:00:00" }); await login(page);
+  const r = await page.evaluate(() => {
+    fehlerAdd({ src: "mathe", key: "x:beg_zelle", fach: "Biologie", prompt: "A?", answer: "Zellkern", given: "?" }); fehlerAdd({ src: "mathe", key: "x:beg_zelle", fach: "Biologie", prompt: "B?", answer: "Vakuole", given: "?" }); fehlerAdd({ src: "mathe", key: "x:beg_zelle", fach: "Biologie", prompt: "B?", answer: "Vakuole", given: "?" });
+    const zwei = fehlerAll().map(e => [e.answer, e.n]); fehlerResolve("mathe", "x:beg_zelle", "Vakuole"); const eins = fehlerAll().map(e => e.answer);
+    return { zwei, eins, noten: notenEinmal([{ id: 1, klausur_id: "k" }, { id: 2, klausur_id: "k" }, { id: 3 }, { id: 4 }]).map(n => n.id), neueste: [0, 1].map(d => { const z = [{ id: "a", klausur_id: "k", datum: "2026-11-10" }, { id: "b", klausur_id: "k", datum: "2026-11-24" }]; return notenEinmal(d ? z.reverse() : z).map(n => n.id).join(); }),
+      zeit: ["08:15", "11:45–13:20", "5.–6. Stunde", ""].map(u => klZeit({ uhrzeit: u, description: "", thema: "" })),
+      teile: [bkTeile("(a) eins (b) zwei (c) drei").length, bkTeile("Setze x (a) ein").length, bkTeile("f(x) = 2 und g(x) = 3").length],
+      kurz: [ckKurz({ short: "Ich kann Null…", title: "Ich kann Nullstellen berechnen" }), ckKurz({ short: "Nullstellen", title: "Ich kann Nullstellen berechnen" })],
+      frei: ["2026-12-22", "2026-12-23", "2027-01-06", "2027-01-07"].map(schulfrei), schule: naechsterSchultag().iso };
+  });
+  assert.deepEqual(r.zwei, [["Zellkern", 1], ["Vakuole", 2]], "jeder Begriff zählt für sich"); assert.deepEqual(r.eins, ["Zellkern"], "nur der richtig gelöste verschwindet");
+  assert.deepEqual(r.noten, [2, 3, 4], "eine Klausur zählt nur einmal"); assert.deepEqual(r.neueste, ["b", "b"], "die neueste Zeile zählt, egal wie die Liste sortiert ist"); assert.deepEqual(r.zeit, ["08:15 Uhr", "11:45–13:20 Uhr", "5.–6. Stunde", ""], "die eingetragene Uhrzeit, nicht der Stundenbeginn"); assert.deepEqual(r.teile, [3, 1, 1]); assert.deepEqual(r.kurz, ["", "Nullstellen"], "abgeschnittene Namen fallen weg");
+  assert.deepEqual(r.frei, ["", "Weihnachtsferien", "Weihnachtsferien", ""]); assert.equal(r.schule, "2027-01-07", "der nächste Schultag liegt nach den Ferien");
+  await ctx.close();
+});
+
+/* ---------- Funde vom Gegenlesen (22.12.2026) ---------- */
+const TERMIN = { id: "11111111-aaaa-4aaa-8aaa-0000000000b2" };
+const aufgabenLinks = page => page.$$eval('#view a[href*="?a="]', x => [...new Set(x.map(a => a.getAttribute("href").split("?a=")[1]))].sort());
+
+await scenario("Klausurtraining: Alle offenen Aufgaben stehen da, auch eine Woche vorher, ohne Klausur in der App und nach einer Verlegung", async () => {
+  for (const [fall, tag, aendern] of [["eine Woche vorher", "05"], ["Klausur nicht in der App", "05", (r, k) => { r.klausur_id = ""; k.fach = "Kunst"; }], ["am Vortag", "11"]]) {
+    const b = new MockBackend(); mitTraining(b, "2027-03-12", aendern);
+    const { ctx, page } = await open(b, { viewport: { width: 390, height: 800 }, now: "2027-03-" + tag + "T16:00:00" }); await login(page);
+    await go(page, "#/training/beispiel-bio"); await page.waitForSelector(".tr-hero"); assert.deepEqual(await aufgabenLinks(page), ["t1", "t2", "t3"], fall);
+    assert.ok(!(await page.$$eval("#view h2, #view h3", x => x.some(h => h.nextElementSibling && /^H[23]$/.test(h.nextElementSibling.tagName)))), "keine leere Überschrift: " + fall); await ctx.close();
+  }
+  // In der App verlegt, im Kurs steht noch der alte Tag → überall zählt der neue
+  const b = new MockBackend(); mitTraining(b, "2027-03-12", (r, k) => { k.datum = "2027-03-18"; });
+  const { ctx, page } = await open(b, { viewport: { width: 390, height: 800 }, now: "2027-03-10T16:00:00" }); await login(page);
+  for (const h of ["#/training/beispiel-bio", "#/buch/beispiel-bio"]) { await go(page, h); await page.waitForTimeout(200); const t = await page.textContent("#view"); assert.ok(!/12\. März|(^|\D)2\s*Tage|übermorgen/i.test(t) && /18\. März|8\s*Tage/.test(t), h + " nennt noch den alten Termin: " + t.slice(0, 200)); }
+  assert.deepEqual(await page.evaluate(() => { const c = kursById("beispiel-bio"), p = kursPlan(c); return [p.at(-1).d, p.at(-1).title, p.length === c.plan.length, kursTag(c, "2027-03-11"), kursTag(c, "")]; }), ["2027-03-18", "Klausurtag", true, "2027-03-17", ""], "der Lernplan wandert mit, der letzte Tag bleibt der Klausurtag");
+  // Zeitknöpfe funktionieren auch auf der Kurs-Seite
+  await go(page, "#/kurs/beispiel-bio"); await page.waitForSelector('[data-runde="10"]'); await page.click('[data-runde="10"]'); await page.waitForSelector(".tr-sheet"); assert.match(await page.evaluate(() => location.hash), /^#\/training\/beispiel-bio\?a=/);
+  await ctx.close();
+});
+
+await scenario("Klausurtraining: Hochzahl-Taste, Runde über Mitternacht, Ende der Runde beginnt oben", async () => {
+  const b = new MockBackend(); mitTraining(b, "2027-03-12", r => { r.training.bloecke[0].aufgaben[0].teile[0].felder = [{ typ: "term", l: "f(x) =", a: "2*x^2+3" }]; });
+  const { ctx, page } = await open(b, { viewport: { width: 390, height: 700 }, now: "2027-03-10T23:40:00" }); await login(page);
+  await go(page, "#/training/beispiel-bio?a=t1"); await page.waitForSelector(".tr-feld input"); const inp = ".tr-feld input", hoch = '[data-ins="²"]';
+  await page.fill(inp, "2"); await page.click(hoch); assert.equal(await page.inputValue(inp), "2x²", "nach einer Zahl kommt x²"); await page.fill(inp, "2x"); await page.click(hoch); assert.equal(await page.inputValue(inp), "2x²"); await page.fill(inp, "(x+1)"); await page.click(hoch); assert.equal(await page.inputValue(inp), "(x+1)²");
+  await page.fill(inp, "2"); await page.click(hoch); await page.type(inp, "+3"); await page.click(".tr-pr"); await page.waitForSelector(".tr-teil.ok");
+  await go(page, "#/training/beispiel-bio"); await page.waitForSelector('[data-runde="25"]'); await page.click('[data-runde="25"]'); await page.waitForSelector(".tr-sheet");
+  await page.clock.setSystemTime(new Date("2027-03-11T00:20:00")); await page.evaluate(() => route()); assert.match(await page.textContent(".tr-cnt"), /Runde: 1 von/, "nach Mitternacht läuft die Runde weiter");
+  await page.evaluate(() => { STELLEN.set("#/training/beispiel-bio", 900); }); for (let n = 0; n < 5 && !(await page.$(".tr-rende")); n++) { const h = await page.evaluate(() => location.hash); await page.click('[data-fertig="nochmal"]'); await page.waitForFunction(v => location.hash !== v, h); await page.waitForTimeout(100); }
+  assert.ok(await page.$(".tr-rende"), "Zusammenfassung"); assert.equal(await page.evaluate(() => scrollY), 0, "das Ende der Runde ist zu sehen");
+  await page.clock.setSystemTime(new Date("2027-03-11T09:00:00")); await page.evaluate(() => route()); assert.ok(!(await page.$(".tr-rende")), "am nächsten Morgen ist die alte Runde weg"); await ctx.close();
+});
+
+await scenario("Taschenrechner: Enter und Esc gelten nur dem Rechner, nicht der Aufgabe dahinter", async () => {
+  const b = new MockBackend(); mitTraining(b, "2027-03-12"); const { ctx, page } = await open(b, { now: "2027-03-10T16:00:00" }); await login(page);
+  await go(page, "#/training/beispiel-bio?a=t1"); await page.waitForSelector(".tr-sheet"); await page.evaluate(() => RECHNER.open()); await page.waitForSelector(".rk.on"); await page.fill(".rk-in", "2+3"); await page.press(".rk-in", "Enter");
+  assert.match(await page.textContent(".rk"), /5/); await page.press(".rk-in", "Escape"); await page.waitForTimeout(200); assert.ok(!(await page.$(".rk.on")), "Rechner zu"); assert.match(await page.evaluate(() => location.hash), /a=t1/, "die Aufgabe bleibt offen");
+  // Trainer: nach einer Antwort steht „Weiter“ bereit. Enter im Rechner darf es nicht auslösen
+  await go(page, "#/dashboard"); await page.evaluate(() => startTraining({ mode: "vocab", direction: "forward", count: 5 })); await page.waitForFunction(() => TS && TS.status === "active"); await page.waitForTimeout(300); const wo = () => page.evaluate(() => TS.index + "/" + JSON.stringify(UI).length); const vorher = await wo();
+  await page.evaluate(() => RECHNER.open()); await page.waitForSelector(".rk.on"); await page.click('.rk [data-k="7"]'); await page.keyboard.press("Enter"); await page.waitForTimeout(200); assert.equal(await wo(), vorher, "die Karte ist noch dieselbe"); await ctx.close();
+});
+
+await scenario("Tagesplan: Der Schritt „Vokabeln“ übt genau die angekündigten Wörter, Klausur-Wörter in einer Runde", async () => {
+  const b = new MockBackend(); b.db.klausuren.length = 0; const wort = (id, deck, reps) => b.db.vokabeln.push(Object.assign({ id, begriff: "le mot " + id, bedeutung: "das Wort " + id, sprache: deck, level: reps ? 2 : 0, next: "2027-03-01" }, reps ? { interval_days: 2, reps: 2, next_review_at: "2027-03-01T00:00:00.000Z" } : {}));
+  for (let i = 0; i < 40; i++) wort(600 + i, "Klausurwörter", i < 30); for (let i = 0; i < 45; i++) wort(700 + i, "Unité 9", true);
+  b.db.klausuren.push(Object.assign({ fach: "Französisch", thema: "Unité 9", datum: "2027-03-20", themen: [], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: ["Klausurwörter"], topics_migrated: true }, TERMIN));
+  const { ctx, page } = await open(b, { now: "2027-03-10T16:00:00" }); await login(page);
+  const schritt = art => page.evaluate(a => { const i = todayPlan().items.find(x => x.kind === a); return i && { title: i.title, paket: i.paket }; }, art);
+  const runde = async art => { await page.evaluate(a => startPlanItem(todayPlan().items.find(x => x.kind === a)), art); await page.waitForFunction(() => TS && TS.status === "active"); const r = await page.evaluate(() => { const ids = [...new Set(TS.items.map(x => String(x.vocab_id)))], plan = new Set(planCards().map(v => String(v.id))); return { n: ids.length, neu: ids.filter(i => Engine.isNew(cardById(i))).length, imPlan: ids.filter(i => plan.has(i)).length }; }); await page.evaluate(() => { tsFinish("abandoned"); }); await go(page, "#/dashboard"); return r; };
+  const v = await schritt("vocab"), rv = await runde("vocab"); assert.equal(rv.n, v.paket, "so viele wie angekündigt: " + v.title); assert.equal(rv.imPlan, rv.n, "nur Karten aus dem Tagesplan, keine Klausur-Wörter");
+  const e = await schritt("examvocab"), re = await runde("examvocab"), [neu, alt] = e.title.match(/\d+/g).map(Number); assert.deepEqual([re.neu, re.n - re.neu], [neu, alt], e.title); assert.equal(neu, 8, "neue Wörter werden nicht verdrängt"); assert.ok(neu + alt <= 25, "passt in eine Runde"); await ctx.close();
+});
+
+await scenario("Schule: Aufgabe für den ersten Tag nach den Ferien steht am letzten Schultag da, in den Ferien erst kurz vorher", async () => {
+  const b = new MockBackend(); b.db.hausaufgaben = [{ id: "h9", aufgabe: "Atlas mitbringen", fach: "Erdkunde", faellig: "2027-01-07", dauer: 10, prio: "Mittel", done: false, typ: "hausaufgabe" }];
+  const { ctx, page } = await open(b, { now: "2026-12-22T14:30:00" }); await login(page); const karte = () => page.textContent(".dsh-school"); const am = async t => { await page.clock.setSystemTime(new Date(t)); await page.evaluate(() => route()); await page.waitForTimeout(100); return karte(); };
+  assert.match(await karte(), /Atlas mitbringen/, "letzter Schultag"); const f = await am("2026-12-28T12:00:00"); assert.ok(!/Atlas mitbringen/.test(f) && /1 weitere Aufgabe/.test(f), f); assert.match(await am("2027-01-04T12:00:00"), /Atlas mitbringen/, "drei Tage vorher"); await ctx.close();
+});
+
+await scenario("Noten: von Hand eingetragene Klausurnote wird mit der Klausur verbunden, Punkte-Knöpfe am iPad groß genug, Haken im Fenster", async () => {
+  const b = new MockBackend(); b.db.klausuren.push(Object.assign({ fach: "Englisch", thema: "Short Stories", datum: "2026-10-13", themen: [], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: [], topics_migrated: true, halbjahr: "EF.1" }, TERMIN));
+  b.db.noten.push({ id: "n1", fach: "Englisch", art: "klausur", halbjahr: "EF.1", quartal: 2, punkte: 8, gewicht: 1, datum: "2026-11-24", notiz: "aus dem Gedächtnis", klausur_id: null });
+  const { ctx, page } = await open(b, { viewport: { width: 820, height: 1180 }, now: "2026-12-21T16:00:00" }); await login(page);
+  await page.evaluate(id => resultModal(klById(id)), TERMIN.id); await page.waitForSelector("#ptsel"); assert.equal(await page.textContent("#ptsel .on"), "8", "die eigene Eintragung ist schon gewählt"); await page.click('#ptsel [data-pt="9"]'); await page.click("#pt_save"); await page.waitForSelector(".modal", { state: "detached" }); await page.waitForTimeout(300);
+  const n = b.db.noten.filter(x => x.fach === "Englisch" && x.art === "klausur"); assert.equal(n.length, 1, "eine Zeile statt zwei"); assert.deepEqual([n[0].punkte, n[0].klausur_id, n[0].datum], [9, TERMIN.id, "2026-10-13"]);
+  await go(page, "#/noten"); await page.evaluate(() => { document.querySelector(".add-box").open = true; }); const w = await page.$$eval("[data-npt]", x => x.map(e => e.getBoundingClientRect().width)); assert.equal(w.length, 16); assert.ok(Math.min(...w) >= 40, "schmalster Knopf " + Math.min(...w));
+  await page.setViewportSize({ width: 390, height: 800 }); await page.waitForTimeout(100); const h = await page.$$eval("[data-npt]", x => x.map(e => e.getBoundingClientRect().width)); assert.ok(Math.min(...h) >= 40, "auch am Handy, schmalster " + Math.min(...h)); await page.setViewportSize({ width: 820, height: 1180 });
+  // Freistunde oder Schulstunde öffnen: Der Haken erscheint sofort im Fenster
+  await page.evaluate(() => { STATE.hw.forEach(h => { h.faellig = todayISO(); }); openModal("Test", hwRow(STATE.hw[0])); }); await page.click("#overlay [data-done]"); await page.waitForSelector("#overlay .check.done"); await page.click("#overlay [data-done]"); await page.waitForSelector("#overlay .check:not(.done)"); await ctx.close();
+});
+
+await scenario("Zwei Geräte und langsames Laden: kein Haken geht verloren", async () => {
+  const b = new MockBackend(); mitTraining(b, "2027-03-12"); const now = "2027-03-10T16:00:00"; const A = await open(b, { now }), B = await open(b, { now }); await login(A.page); await login(B.page);
+  await Promise.all([A, B].map(async (g, i) => { await go(g.page, "#/training/beispiel-bio?a=t" + (i + 1)); await g.page.waitForSelector(".tr-sheet"); })); await Promise.all([A, B].map(g => g.page.click('[data-fertig="nochmal"]')));
+  assert.ok(await bisDb(b, "kurs_training", v => v && v["beispiel-bio:t1"] && v["beispiel-bio:t2"]), "beide Haken auf dem Server"); await A.page.evaluate(() => refreshData("test")); assert.ok(await A.page.evaluate(() => !!setting("kurs_training", {})["beispiel-bio:t2"]), "und der vom anderen Gerät kommt an"); await B.ctx.close();
+  // Seite neu geöffnet, Netz langsam: Filip hakt schon ab, während im Hintergrund noch geladen wird
+  const p = A.page; await p.waitForFunction(() => spZahl() === 0); b.langsam = 900; await p.reload(); await p.waitForFunction(() => typeof STATE !== "undefined" && STATE.loaded, null, { timeout: 15000 }); await p.evaluate(() => { setSetting("kurs_training", Object.assign({}, setting("kurs_training", {}), { "beispiel-bio:t3": { s: "ok", d: todayISO() } })); });
+  await p.waitForTimeout(3500); assert.ok(await p.evaluate(() => !!setting("kurs_training", {})["beispiel-bio:t3"]), "auf dem Gerät noch da"); b.langsam = 0; assert.ok(await bisDb(b, "kurs_training", v => ["t1", "t2", "t3"].every(t => v["beispiel-bio:" + t])), "alle drei auf dem Server"); await A.ctx.close();
+});
+
+await scenario("Übungsrunde am kleinen iPhone: Nach „Weiter“ beginnt die nächste Frage oben", async () => {
+  const b = new MockBackend(); mitTraining(b, "2027-03-12"); const { ctx, page } = await open(b, { viewport: { width: 375, height: 600 }, now: "2027-03-10T16:00:00" }); await login(page); await page.waitForFunction(() => STATE.loaded && kursById("beispiel-bio"));
+  await page.evaluate(() => { mkStart("ku:beispiel-bio:zelle"); const k = "kd.beispiel-bio:quiz_zelle"; MKR.mode = "leicht"; MKR.items = [1, 2, 3].map(() => MK.make(k, 1)); MKR.i = 0; MKR.ui = {}; route(); }); await page.waitForSelector(".les-opt"); await page.waitForTimeout(150);
+  await page.evaluate(() => { const o = MKR.items[0]; document.querySelectorAll(".les-opt")[o.opts.findIndex((_, i) => i !== o.answer)].click(); }); await page.click("#mk_check"); await page.waitForSelector("#mk_next"); await page.evaluate(() => window.scrollTo(0, 9999)); await page.click("#mk_next"); await page.waitForTimeout(200);
+  assert.ok(await page.evaluate(() => { const r = document.querySelector(".mk-q").getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; }), "die Frage ist zu sehen"); await ctx.close();
 });
 
 await browser.close();

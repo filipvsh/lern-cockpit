@@ -52,7 +52,7 @@
       const ch = kap(x.a.kap);
       return { key, art: "t", ord: [0, x.nr, x.a.teile.indexOf(t)], bereich: x.a.bereich || (ch ? ch.short : x.b.titel), thema: t.thema || x.a.titel, aufgabe: x.a.titel, nr: x.nr, teil: String(t.n), quelle: x.a.quelle, punkte: (x.a.punkte || []).map(String),
         text: plain(x.a.text), frage: [plain(t.q), plain(t.fx)].filter(Boolean).join("\n"), loesung: t.weg.map(z => plain(z[0]) + (z[2] ? "   | " + plain(z[2]) : "") + (z[1] ? "   (" + plain(z[1]) + ")" : "")).join("\n"),
-        bild: gezeichnet([x.a.plot].concat(x.a.bilder || [], t.plot)), ort: "#/training/" + c.id + "?a=" + x.a.id, kennung: c.id + ", Klausurtraining " + x.a.id + ", Teil " + t.n };
+        bild: gezeichnet([x.a.plot].concat(x.a.bilder || [], t.plot)), ort: "#/training/" + c.id + "?a=" + x.a.id + "&t=" + encodeURIComponent(t.n), kennung: c.id + ", Klausurtraining " + x.a.id + ", Teil " + t.n };
     }
     if (p[1] === "b") {
       const k = p.slice(2).join(":"), l = BK.allTasks(c), i = l.findIndex(y => y.key === k); if (i < 0) return null;

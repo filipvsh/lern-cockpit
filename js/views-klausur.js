@@ -29,24 +29,27 @@ V.klausur = () => {
   if (!k) return pageHead("Klausur", { back: ["#/faecher", "Fächer"] }) + '<div class="card">' + emptyState("flag", "Klausur nicht gefunden", "Vielleicht wurde sie gelöscht.") + '</div>';
   if (!kmActive(k)) return kmRueckblick(k);
   const tab = kmTab(k);
-  const bco = kmBuchCourse(k); if (bco) return netNotice() + kmHead(k) + '<div id="km_body">' + kmBuchMenu(k, bco) + '</div>';
+  const bco = kmBuchCourse(k); if (bco) return netNotice() + kmHead(k) + '<div id="km_body" class="km-start">' + kmBuchMenu(k, bco) + '</div>';
   if (tab !== "start") { const lbl = (kmTabs(k).find(t => t[0] === tab) || [, ""])[1];
+    const c = tab === "checkliste" && ROUTE.query.p != null && klCheck(k.id);   // ein Punkt der Checkliste bringt seinen eigenen Rückweg mit
+    if (c && c.items.some(i => String(i.nr) === String(ROUTE.query.p))) return netNotice() + '<div id="km_body">' + kmCheckliste(k) + '</div>';
     return netNotice() + '<a class="backlink" href="#/klausur/' + esc(k.id) + '">' + ICO.back + esc(k.fach) + '</a><h1 class="t-large km-subh">' + esc(lbl) + '</h1><div id="km_body">' + ({ videos: k2 => videoList(k2), vokabeln: kmVokabeln, spiele: kmSpiele, grammatik: kmGrammatik, schreiben: kmSchreiben, themen: kmThemen, checkliste: kmCheckliste }[tab])(k) + '</div>'; }
-  return netNotice() + kmHead(k) + '<div id="km_body">' + ({ start: kmStart, videos: k2 => videoList(k2), vokabeln: kmVokabeln, spiele: kmSpiele, grammatik: kmGrammatik, schreiben: kmSchreiben, themen: kmThemen, checkliste: kmCheckliste }[tab])(k) + '</div>';
+  return netNotice() + kmHead(k) + '<div id="km_body" class="km-start">' + ({ start: kmStart, videos: k2 => videoList(k2), vokabeln: kmVokabeln, spiele: kmSpiele, grammatik: kmGrammatik, schreiben: kmSchreiben, themen: kmThemen, checkliste: kmCheckliste }[tab])(k) + '</div>';
 };
 function kmHead(k) {
-  const d = daysUntil(k.datum); const r = readinessOf(k);
-  const std = (String(k.description || "").match(/\d\.–\d\. Stunde/) || [""])[0];
-  return '<a class="backlink" href="#/faecher">' + ICO.back + 'Fächer</a><div class="km-hero"><div style="min-width:0"><div class="eyebrow"><span class="dot" style="background:' + fcol(k.fach) + ';margin-right:6px"></span>Klausur' + (k.nr ? " Nr. " + k.nr : "") + ' · ' + esc(fmtDL(k.datum)) + (k.uhrzeit ? " · " + esc(k.uhrzeit) : std ? " · " + std : "") + (k.raum ? " · " + esc(k.raum) : "") + '</div><h1 class="t-large">' + esc(k.fach) + '</h1><p class="t-callout">' + esc(klTitle(k)) + '</p>' +
+  const d = daysUntil(k.datum), st = klStand(k);
+  return '<a class="backlink" href="#/faecher">' + ICO.back + 'Fächer</a><div class="km-hero"><div style="min-width:0"><div class="eyebrow"><span class="dot" style="background:' + fcol(k.fach) + ';margin-right:6px"></span>Klausur' + (k.nr ? " Nr. " + k.nr : "") + ' · ' + esc(fmtDL(k.datum)) + (klZeit(k) ? " · " + esc(klZeit(k)) : "") + (k.raum ? " · " + esc(k.raum) : "") + '</div><h1 class="t-large">' + esc(k.fach) + '</h1>' + (klName(k) && klName(k) !== "Klausur Nr. " + k.nr ? '<p class="t-callout">' + esc(klName(k)) + '</p>' : '') +
     '<div class="km-acts"><button class="btn sm" id="km_edit">✏️ Bearbeiten</button><button class="btn sm" id="km_written">✓ Geschrieben</button></div></div>' +
-    '<div class="km-days"><span class="num">' + d + '</span><small>' + (d === 0 ? "heute" : d === 1 ? "Tag" : "Tage") + '</small>' + (r.score != null ? '<small>' + r.score + ' % bereit</small>' : '') + '</div></div>';
+    '<div class="km-days"><span class="num' + (d <= 1 ? ' w' : '') + '">' + (d === 0 ? "heute" : d === 1 ? "morgen" : d) + '</span>' + (d > 1 ? '<small>Tage</small>' : '') + (st.text && !trainingOf(k) ? '<small>' + esc(st.text) + '</small>' : '') + '</div></div>';
 }
 function bindKlausur() {
-  const k = klById(decodeURIComponent(ROUTE.sub || "")); if (!kmActive(k)) return;
+  const k = klById(decodeURIComponent(ROUTE.sub || "")), rb = document.getElementById("rb_note"); if (rb && k) rb.onclick = () => resultModal(k);
+  if (!kmActive(k)) return;
   const q = id => document.getElementById(id);
   document.querySelectorAll("[data-kmgo]").forEach(b => b.onclick = () => kmAction(k, b.dataset.kmgo));
   ({ checkliste: () => bindKmCheckliste(k), schreiben: () => bindKmSchreiben(k), vokabeln: () => bindKmVokabeln(k), spiele: () => { document.querySelectorAll("[data-game]").forEach(b => b.onclick = () => startGame(b.dataset.game, "exam:" + k.id)); bindLessonCards(); } }[kmTab(k)] || (() => {}))();
   if (kmBuchCourse(k)) { document.querySelectorAll("[data-mkstart]").forEach(b => b.onclick = () => mkStart(b.dataset.mkstart)); }
+  if (typeof trRundeBind === "function") trRundeBind();
   const lk = q("km_link"); if (lk) lk.onclick = () => kmLinkModal(k);
   const ed = q("km_edit"); if (ed) ed.onclick = () => editKLModal(k);
   if (kmTab(k) === "start" && !kmBuchCourse(k)) bindKmCheckliste(k);
@@ -57,11 +60,12 @@ function bindKlausur() {
 /** Klausur als geschrieben markieren (Datum muss nicht vorbei sein) */
 async function markKlDone(k) { const all = Object.assign({}, setting("kl_geschrieben", {}) || {}); all[k.id] = todayISO(); await setSetting("kl_geschrieben", all); }
 function kmAction(k, what) {
-  const [kind, arg] = what.split(":");
+  const [kind, arg, arg2] = what.split(":");
   if (kind === "vocab") startTraining(kmVocabStart(k));
   else if (kind === "vok" && arg) startTraining(Object.assign(kmVocabStart(k), { vmix: arg }));
   else if (kind === "vok") vocabChooser(examVocab(k), daysUntil(k.datum), vmix => startTraining(Object.assign(kmVocabStart(k), { vmix })));
   else if (kind === "physik") location.hash = "#/kurs/physik";
+  else if (kind === "training") location.hash = trHref(kursById(arg), arg2);
   else if (kind === "kurs") location.hash = "#/kurs/" + arg;
   else if (kind === "kurs-crash") location.hash = "#/kurs/" + arg + "?k=crash";
   else if (kind === "kurs-terms") location.hash = "#/kurs/" + arg + "?k=begriffe";
@@ -82,20 +86,37 @@ function kmAction(k, what) {
   else if (kind === "drill") location.hash = "#/drill";
   else if (kind === "mathe") location.hash = "#/mathe";
   else if (kind === "tab") location.hash = "#/klausur/" + k.id + "?tab=" + arg;
+  else if (kind === "pack") packModal(k);
+  else if (kind === "alt") location.hash = "#/wiederholung/" + encodeURIComponent(arg) + "?modus=1";
+}
+/** Letzte Arbeit im selben Fach, aus der noch Fehler offen sind → { e, offen } oder null */
+function kmAlteFehler(k) {
+  const e = typeof wdAll !== "function" ? null : wdAll().entries.filter(x => x.fach === k.fach && x.klausur_id !== k.id && x.datum && x.datum < k.datum && wdOffen(x).length).sort((a, b) => a.datum < b.datum ? 1 : -1)[0];
+  return e ? { e, offen: wdOffen(e).length } : null;
+}
+/** Kurze Liste unter dem Hauptknopf: am Vorabend und am Klausurtag Merkblatt und Tasche, dazu die Fehler aus der letzten Arbeit */
+function kmNebenbei(k) {
+  const d = daysUntil(k.datum), c = kursZu(k), alt = kmAlteFehler(k), out = [];
+  const zeile = (go, ico, t, sub) => '<button type="button" class="km-nb" data-kmgo="' + esc(go) + '"><span class="i">' + ico + '</span><span class="tx"><b>' + esc(t) + '</b><span class="t-sub">' + esc(sub) + '</span></span><span class="chev">' + ICO.chev + '</span></button>';
+  if (d <= 1 && c && (c.sheet || []).length) out.push(zeile("kurs-sheet:" + c.id, "📋", "Merkblatt lesen", planFertig("sheet:" + k.id) ? "heute schon gelesen" : "alles Wichtige auf einer Seite"));
+  if (d <= 1) { const m = mitListe(k), n = m.filter(x => x.done).length; out.push(zeile("pack", "🎒", "Tasche packen", n ? n + " von " + m.length + " eingepackt" : m.slice(0, 3).map(x => x.text).join(", ") + (m.length > 3 ? " …" : ""))); }
+  if (alt && d > 0) out.push(zeile("alt:" + alt.e.id, "↻", "Fehler aus der letzten Klausur", alt.offen + (alt.offen === 1 ? " Merksatz" : " Merksätze") + ", einer nach dem anderen"));
+  return out.length ? '<div class="card km-nbs">' + out.join("") + '</div>' : "";
 }
 
 /* ---------- Überblick: was heute dran ist + Fortschritt ---------- */
 function kmSteps(k) {
-  const out = []; const words = examVocab(k);
+  const out = []; const words = examVocab(k), wd = words.length ? dayStatus(words) : null, neu = words.filter(Engine.isNew).length;
+  // 0. Wörter zu dieser Klausur, solange welche neu oder fällig sind
+  if (wd && (wd.due || neu)) out.push({ go: "vocab", title: "Vokabeln lernen", sub: [wd.due ? plural(wd.due, "Wiederholung", "Wiederholungen") : "", neu ? neu + " noch neu" : ""].filter(Boolean).join(" · "), main: true });
   // 1. Video, das noch fehlt (erst verstehen, dann üben)
   const vids = videosFor(k).flatMap(s => s.videos); const seen = videoSeen(); const nextVid = vids.find(v => !seen[v.id]);
-  if (nextVid) out.push({ go: "tab:videos", title: "Video: " + nextVid.t, sub: vids.filter(v => seen[v.id]).length + " von " + vids.length + " Videos gesehen", main: true });
+  if (nextVid) out.push({ go: "tab:videos", title: "Video: " + nextVid.t, sub: vids.filter(v => seen[v.id]).length + " von " + vids.length + " Videos gesehen", main: !out.length });
   { const c = klCheck(k.id); const nx = c && c.items.find(i => (c.st || {})[i.nr] !== "ok");
     if (!c) out.push({ go: "tab:checkliste", title: "Checkliste anlegen 📷", sub: "Themenzettel fotografieren – die App baut Erklärungen und Heft-Aufgaben", main: !out.length });
     else if (nx) out.push({ go: "tab:checkliste", title: "Checkliste: " + nx.short, sub: c.items.filter(i => (c.st || {})[i.nr] === "ok").length + " von " + c.items.length + " Punkten „Kann ich“", main: !out.some(x => x.main) }); }
   if (words.length) {
-    const d = dayStatus(words); const fresh = words.filter(Engine.isNew).length;
-    out.push({ go: "vocab", title: "Vokabeln lernen", sub: d.due || fresh ? [d.due ? plural(d.due, "Wiederholung", "Wiederholungen") : "", fresh ? fresh + " noch neu" : ""].filter(Boolean).join(" · ") : "Alles wiederholt – freiwillig festigen", main: !!(d.due || fresh) });
+    if (!wd.due && !neu) out.push({ go: "vocab", title: "Vokabeln lernen", sub: "Alles wiederholt – freiwillig festigen", main: false });
     if (words.length >= 4) out.push({ go: "lesson", title: "Lektion (wie Duolingo)", sub: "Bilder, Paare, Lücken, Sätze bauen, Hören", main: false });
   } else if (KM_LANG.test(k.fach)) out.push({ go: "tab:vokabeln", title: "Vokabeln festlegen", sub: "Welche Sammlungen kommen in der Klausur dran?", main: true });
   if (!subsOfExam(k.id).length) out.push({ go: "setup", title: "Themen festlegen", sub: "Was kommt dran? Dann baut die App die Übungen." , main: !out.some(x => x.main) });
@@ -117,7 +138,7 @@ function kmTiles(k) {
   out.push(T("tab:checkliste", "✅", "Checkliste", c ? c.items.filter(i => (c.st || {})[i.nr] === "ok").length + " von " + c.items.length + " „Kann ich“" : "noch anlegen"));
   if (/Mathe/.test(k.fach)) out.push(T("mathe", "📐", "Mathe-Kurs", "Erklärungen + Übungen"));
   const co = typeof kursOfFach === "function" ? kursOfFach(k.fach, k.id) : null;
-  if (co) { const crash = T("kurs-crash:" + co.id, "🚀", "Crashkurs", "alles in ca. 2 Std.: Input → Abfrage"), kurs = T("kurs:" + co.id, "📚", "Lernkurs", co.chapters.length + " Kapitel: Erklärung, " + (co.terms ? "Skizzen, Fachbegriffe" : "Graphen") + ", Üben");
+  if (co) { const crash = T("kurs-crash:" + co.id, "🚀", "Crashkurs", "alles einmal durch, " + crDauer(crRest(co))), kurs = T("kurs:" + co.id, "📚", "Lernkurs", co.chapters.length + " Kapitel: Erklärung, " + (co.terms ? "Skizzen, Fachbegriffe" : "Graphen") + ", Üben");
     out.push(...(co.noCrash ? [kurs] : daysUntil(k.datum) <= 2 ? [crash, kurs] : [kurs, crash]));
     if (co.terms) out.push(T("kurs-terms:" + co.id, "🔤", co.termLabel || "Fachbegriffe", co.chapters.reduce((a, ch) => a + (ch.terms || []).length, 0) + " Begriffe · eintippen"));
     out.push(T("kurs-sheet:" + co.id, "📋", "Merkblatt", co.terms ? "alles Wichtige auf einer Seite" : "alle Formeln & Diagramme"), T("kurs-test:" + co.id, "📝", "Probe-Klausur", "mit Note")); }
@@ -135,8 +156,10 @@ function kmRecommend(k) {
   const words = examVocab(k);
   // Letzter Abend vor der Physik-Klausur: Crashkurs (Input → Abfrage, ca. 2 Std.)
   const co = typeof kursOfFach === "function" ? kursOfFach(k.fach, k.id) : null;
+  const tr = trainingOf(k), nxt = tr && trListe(tr)[0];
+  if (nxt) return { go: "training:" + tr.id + ":" + nxt.x.a.id, title: "Klausurtraining, Aufgabe " + nxt.x.nr + ": " + nxt.x.a.titel, sub: klStand(k).text + (trWarum(tr, nxt) ? ". " + trWarum(tr, nxt) : "") };
   if (co && !co.noCrash && daysUntil(k.datum) <= 1 && daysUntil(k.datum) >= 0) { const st = crState(co); const nx = co.chapters.find(x => !st[x.id]);
-    return nx ? { go: "kurs-crash:" + co.id, title: "Crashkurs: alles an einem Abend", sub: "Block " + (co.chapters.indexOf(nx) + 1) + " von " + co.chapters.length + ": " + nx.short + " – kurz Input, dann 8 Aufgaben" } : { go: "kurs-test:" + co.id, title: "Probe-Klausur", sub: "Crashkurs geschafft – jetzt testen, dann schlafen" }; }
+    return nx ? { go: "kurs-crash:" + co.id, title: "Crashkurs: alles einmal durch", sub: "Block " + (co.chapters.indexOf(nx) + 1) + " von " + co.chapters.length + ": " + nx.short + " – kurz Input, dann 8 Aufgaben" } : { go: "kurs-test:" + co.id, title: "Probe-Klausur", sub: "Crashkurs geschafft – jetzt testen, dann schlafen" }; }
   // Lernkurs mit Lernplan: heutige (oder nächste) Aufgabe
   if (co && co.terms && co.plan) { const day = co.plan.find(p => p.d === todayISO()) || co.plan.find(p => p.d > todayISO());
     if (day) return { go: "kurs:" + co.id, title: "Lernplan " + (day.d === todayISO() ? "heute" : fmtDL(day.d)) + ": " + day.title, sub: day.tasks.map(t => t.t).join(" · ") }; }
@@ -160,7 +183,7 @@ function kmStart(k) {
   const extrem = typeof isExtremExam === "function" && isExtremExam(k) ? extremEntry(k) : "";
   const voc = words.length ? '<div class="card"><h2>Vokabeln</h2>' + stageBar(words) + '</div>' : '';
   const th = subs.length ? '<div class="card"><h2>Themen</h2>' + subs.map(st => { const m = masteryOf(st.id).score; return '<div class="km-sub"><span>' + esc(st.title) + '</span><span class="t-sub">' + (m == null ? "neu" : m + " %") + '</span>' + progBar(m || 0, m == null ? "" : m >= 80 ? "g" : m >= 60 ? "" : "o") + '</div>'; }).join("") + '</div>' : '';
-  return now + ask + kcPlanCard(k) + tiles + extrem + (voc || th ? '<h2 class="fa-sec">Dein Stand</h2><div class="km-grid">' + voc + th + '</div>' : '') + (typeof fachExtras === "function" ? fachExtras(k.fach, k) : '');
+  return now + kmNebenbei(k) + ask + kcPlanCard(k) + tiles + extrem + (voc || th ? '<h2 class="fa-sec">Dein Stand</h2><div class="km-grid">' + voc + th + '</div>' : '') + (typeof fachExtras === "function" ? fachExtras(k.fach, k) : '');
 }
 
 /* ---------- Vokabeln: nur die Sammlungen dieser Klausur ---------- */

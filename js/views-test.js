@@ -57,7 +57,7 @@ function testModal(k, presetCol) {
         try { await sbDelete("klausuren", k.id); STATE.kl = STATE.kl.filter(x => x.id !== k.id); bump(); closeModal(); location.hash = "#/lernplan"; toast("Test gelöscht"); }
         catch (e) { toast("Löschen fehlgeschlagen: " + e.message, true); }
       };
-      setTimeout(() => q(k ? "vt_date" : "vt_name").focus(), 50);
+      fokus(q(k ? "vt_date" : "vt_name"));
     });
 }
 
@@ -103,7 +103,7 @@ function importModal(colId) {
           bump(); closeModal(); route(); toast(plural(rows.length, "Vokabel", "Vokabeln") + " hinzugefügt");
         } catch (e) { btn.classList.remove("loading"); bump(); toast(e.network ? "Keine Verbindung – die Liste wurde nicht gespeichert. Der Text bleibt im Feld." : "Speichern fehlgeschlagen: " + e.message, true); }
       };
-      setTimeout(() => q("im_txt").focus(), 50);
+      fokus(q("im_txt"));
     });
 }
 
