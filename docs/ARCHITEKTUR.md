@@ -6,7 +6,8 @@ UI            index.html        Shell, Designsystem (CSS), Schulseiten (Aufgaben
               js/views-learn.js Lernplan, KI, Fortschritt, Einstellungen
               js/trainer.js     Trainings-Session: Darstellung + Steuerung
 Business      js/engine.js      reine Logik: Antwortprüfung, Spaced Repetition, Timer, Lernstand, Planer
-State         js/store.js       geladene Lerndaten, Selektoren (memoisiert), Übernahme der Altdaten
+State         js/store.js       geladene Lerndaten, Selektoren (memoisiert), Tagesplan, Übernahme der Altdaten
+              js/speichern.js   Einstellungen speichern: nur Geändertes senden, ohne Netz auf dem Gerät behalten
 Daten         js/api.js         Supabase REST + Auth, Token-Erneuerung, Offline-Puffer, Snapshot
 KI            js/ai.js          Client der Edge Function
               supabase/functions/ai-tutor  Kontext laden (RLS) → Claude → strukturiertes JSON
@@ -117,7 +118,7 @@ Priorität = (Bedarf·0,6 + Fehler + Pause + fehlende Daten) × Dringlichkeit ×
 - Wer heute schon 10 Minuten am selben Unterthema geübt hat, bekommt ×0,4.
 
 Der Tagesplan verteilt das Zeitbudget:
-1. zuerst Vokabeln (fällig + bis zu 10 neue)
+1. zuerst Vokabeln (fällig + bis zu 10 neue; sind mehr als 20 fällig, ein Paket von 20)
 2. dann die wichtigsten Unterthemen (10 Minuten, kurz vor der Prüfung 15)
 3. dann Fehlertraining
 
@@ -138,8 +139,9 @@ fester Reihenfolge:
 1. Themen festlegen für jede Klausur der nächsten 21 Tage ohne Unterthemen
    (Themen-Assistent mit typischen EF-Themen je Fach)
 2. Vokabeltests: Lernrunde, am Vortag zusätzlich Probetest
-3. Klausurschritte aus `Engine.examRoadmap`: Probeklausur, Nacharbeiten,
-   Vortag
+3. Klausurschritte: mit Lernkurs das Klausurtraining (die wichtigste offene
+   Aufgabe) oder der Lernplan-Tag des Kurses, sonst aus `Engine.examRoadmap`
+   Probeklausur, Nacharbeiten, Vortag. Am Vorabend dazu Merkblatt und Tasche
 4. Übrige Unterthemen, Vokabeln und Fehlertraining aus dem Tagesplan
 
 „Los“ startet den nächsten offenen Schritt. Nach jedem Schritt führt
@@ -186,13 +188,48 @@ mit genau einer Sammlung in `vokabel_lektionen`. Keine zusätzliche Migration.
 
 - **Schreibreihenfolge.** Alle Schreibvorgänge laufen in einer Kette. Ein PATCH
   kann deshalb nie vor seinem INSERT ankommen.
-- **Offline-Puffer.** Fehlgeschlagene Schreibvorgänge (Netz/5xx) kommen in
-  einen Puffer und werden nachgereicht. Neue Zeilen haben vom Client erzeugte
-  IDs, sodass Wiederholungen keine Duplikate erzeugen. Der Puffer wird nie unter
+- **Offline-Puffer.** Fehlgeschlagene Schreibvorgänge (Netz, 5xx, 402, 408,
+  429) kommen in einen Puffer und werden nachgereicht. Neue Zeilen haben vom
+  Client erzeugte IDs, sodass Wiederholungen keine Duplikate erzeugen. Auch was
+  gerade unterwegs ist, steht auf dem Gerät (`lc_unterwegs`), bis der Server
+  geantwortet hat: Wird die App vorher geschlossen, geht es beim nächsten Öffnen
+  raus. Ausgenommen sind Änderungen, die schon vor mehr als zehn Minuten
+  abgeschickt waren, und Zwischenstände laufender Übungen. Sonst überschrieben
+  sie, was ein anderes Gerät inzwischen gespeichert hat. Aus demselben Grund
+  prüft der Server zwei Dinge: Zwischenstand und Abbruch ändern nur Übungen, die
+  noch laufen, und ein Vokabelstand ersetzt keinen, der später geübt wurde
+  (`dbStand`). Von einer laufenden
+  Übung bleibt nur der neueste Stand im Puffer, sonst ist der Speicher nach zehn
+  Minuten ohne Netz voll. Der Puffer wird nie unter
   einem anderen Konto gesendet.
-- **Offline-Start.** Der letzte geladene Stand liegt als Snapshot im Browser.
-  Ohne Verbindung startet die App damit und zeigt einen Hinweis statt einer
-  leeren Seite.
+- **Einstellungen** (`js/speichern.js`). Lernstand, Merkliste, Fehlerheft und
+  Checklisten sind je eine Zeile in `einstellungen`. Eine Änderung gilt sofort
+  und liegt in `lc_offen` auf dem Gerät, bis der Server sie hat. Vor dem
+  Abschicken wird der Stand vom Server geholt und zusammengeführt: Was nur hier
+  oder nur dort geändert wurde, bleibt beides; bei derselben Stelle gilt das
+  Neuere; Zähler wie XP werden addiert. Ersetzt wird nur, wenn die Zeile noch
+  denselben Zeitstempel hat (`updated=eq.…`), sonst noch einmal von vorn.
+  Jedes Abschicken bekommt einen eigenen Stempel, der in `lc_offen` mit
+  aufgeschrieben wird. Schließt Filip die App, bevor die Antwort da ist,
+  erkennt sie beim nächsten Öffnen daran, dass die Änderung angekommen ist.
+  Bekannte Grenze: Hat davor noch ein anderes Gerät gespeichert, können XP
+  einmal doppelt zählen; verloren geht nichts.
+- **Laden, während Filip schon tippt** (`ladeAlles`). Die App zeigt beim Öffnen
+  sofort den letzten Stand und holt den neuen im Hintergrund. Hat sich seit
+  Beginn des Ladens hier etwas geändert (`Api.nr` zählt jeden Schreibvorgang),
+  wird das Geladene nicht übernommen, sondern neu geholt. Vorher wird der
+  Offline-Puffer geleert. Nach langem Lernen ohne Netz dauert das: Solange er
+  kleiner wird, wartet die App, sonst springt Gelerntes auf den alten Stand.
+- **Offline-Start.** Der Stand auf dem Bildschirm liegt als Snapshot im Browser,
+  auch das ohne Netz Gelernte. Die Zeit daran ist die vom letzten Abgleich mit
+  dem Server. Ohne Verbindung startet die App damit und zeigt einen Hinweis
+  statt einer leeren Seite.
+- **Updates.** GitHub Pages erlaubt dem Browser, Dateien 10 Minuten lang ohne
+  Rückfrage weiterzuverwenden. Der Service Worker fragt deshalb bei jeder Datei
+  nach, sonst träfe die neue `index.html` auf alte js-Dateien. Eine neue Version
+  wird ganz oder gar nicht übernommen: Kommt beim Installieren eine Datei nicht
+  an, bleibt die alte vollständig liegen, und der Browser versucht es später noch
+  einmal. Darum muss es jede Datei aus der Liste in `sw.js` geben (Test prüft das).
 - **KI-Ausfälle.**
   - KI-Eingaben werden als Entwurf gespeichert, bevor die Anfrage rausgeht.
     Erst dann sagt die Fehlermeldung „Deine Eingabe ist gespeichert“.

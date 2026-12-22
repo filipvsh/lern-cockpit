@@ -1,5 +1,5 @@
 // Screenshot-Rundgang fürs Handy (390 px): node tests/audit.mjs <Ordner>
-import { MockBackend } from "./mock-backend.mjs";
+import { MockBackend, iso } from "./mock-backend.mjs";
 import { fileURLToPath } from "node:url";
 import { mkdirSync } from "node:fs";
 let pw; try { pw = await import("playwright"); } catch (e) { pw = await import("/opt/node-tools/node_modules/playwright/index.mjs"); }
@@ -8,7 +8,7 @@ const APP = "file://" + fileURLToPath(new URL("../index.html", import.meta.url))
 const OUT = process.argv[2]; mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || "/opt/pw-browsers/chromium" });
 const b = new MockBackend({ packs: true });
-const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+const day = n => iso(n);
 b.db.klausuren.push({ id: "11111111-aaaa-4aaa-8aaa-0000000000f1", fach: "Französisch", thema: "Klausur Nr. 1", datum: day(9), themen: [], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: [], topics_migrated: true });
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
 const page = await ctx.newPage(); const errs = [];

@@ -57,7 +57,7 @@ function testModal(k, presetCol) {
         try { await sbDelete("klausuren", k.id); STATE.kl = STATE.kl.filter(x => x.id !== k.id); bump(); closeModal(); location.hash = "#/lernplan"; toast("Test gelöscht"); }
         catch (e) { toast("Löschen fehlgeschlagen: " + e.message, true); }
       };
-      setTimeout(() => q(k ? "vt_date" : "vt_name").focus(), 50);
+      fokus(q(k ? "vt_date" : "vt_name"));
     });
 }
 
@@ -103,7 +103,7 @@ function importModal(colId) {
           bump(); closeModal(); route(); toast(plural(rows.length, "Vokabel", "Vokabeln") + " hinzugefügt");
         } catch (e) { btn.classList.remove("loading"); bump(); toast(e.network ? "Keine Verbindung – die Liste wurde nicht gespeichert. Der Text bleibt im Feld." : "Speichern fehlgeschlagen: " + e.message, true); }
       };
-      setTimeout(() => q("im_txt").focus(), 50);
+      fokus(q("im_txt"));
     });
 }
 
@@ -138,7 +138,7 @@ function testDetail(k) {
   const sched = past ? '' : '<div>' + sectionHead("Bis zum Test") + '<div class="card"><div class="tl">' + testSchedule(k).map((s, i) => '<div class="tls ' + (i === 0 ? "now" : "") + '"><div class="d">' + (i === 0 ? "Heute · " : "") + esc(fmtD(s.date)) + '</div><div class="x">' + esc(s.label) + '</div><div class="y">' + esc(s.sub) + '</div></div>').join("") + '</div></div></div>';
   const tday = testDayMs(k);
   const order = cards.slice().sort((a, b) => ((b.last_result === "wrong") - (a.last_result === "wrong")) || (Engine.recallProbability(a, tday) - Engine.recallProbability(b, tday)));
-  const words = '<div class="section" style="margin-top:0">' + sectionHead("Vokabeln <span class=\"t-sub\" style=\"font-weight:400\">' + cards.length + '</span>", col ? '<span style="display:flex;gap:var(--s4)"><button class="shl" id="vt_import">Liste einfügen</button><button class="shl" id="vt_add">Einzeln hinzufügen</button></span>' : '') + dirSw + '<div class="list">' + order.map(v => testWordRow(v, k)).join("") + '</div></div>';
+  const words = '<div class="section" style="margin-top:0">' + sectionHead('Vokabeln <span class="t-sub" style="font-weight:400">' + cards.length + '</span>', col ? '<span style="display:flex;gap:var(--s4)"><button class="shl" id="vt_import">Liste einfügen</button><button class="shl" id="vt_add">Einzeln hinzufügen</button></span>' : '') + dirSw + '<div class="list">' + order.map(v => testWordRow(v, k)).join("") + '</div></div>';
   const danger = '<div style="text-align:center;padding:var(--s3)"><button class="btn plain sm" id="vt_del2" style="color:var(--red)">Test löschen</button></div>';
   return netNotice() + head + status + '<div class="grid main-aside"><div style="min-width:0">' + words + '</div><div class="stack" style="min-width:0">' + sched + danger + '</div></div>';
 }

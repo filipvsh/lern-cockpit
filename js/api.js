@@ -70,7 +70,7 @@
   async function recover(email) { await authCall("recover", { email, redirect_to: location.origin + location.pathname }); }
   async function updatePassword(password) { await ensureFresh(); await authCall("user", { password }, "PUT"); }
   async function signOut() {
-    try { await chain; } catch (e) {}                 // laufende Schreibvorgänge noch mit gültigem Token abschließen
+    try { await idle(); } catch (e) {}                // laufende Schreibvorgänge noch mit gültigem Token abschließen
     const t = session && session.access_token;
     setSession(null); ls.del(LS_SNAP);
     if (t) { try { await fetch(URL_ + "/auth/v1/logout", { method: "POST", headers: { apikey: KEY, Authorization: "Bearer " + t } }); } catch (e) {} }
@@ -135,34 +135,40 @@
   async function request(method, path, o) {
     o = o || {};
     await ensureFresh();
-    let r;
+    // Zeitgrenze: Bei wackligem Netz hängt eine Anfrage sonst minutenlang, ohne zu scheitern
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null, uhr = ctrl && setTimeout(() => ctrl.abort(), method === "GET" ? 45000 : 20000);
+    let r, txt = "";
     try {
-      r = await fetch(URL_ + path, { method, headers: headers(Object.assign({}, o.prefer ? { Prefer: o.prefer } : {}, o.range ? { Range: o.range } : {})), body: o.body != null ? JSON.stringify(o.body) : undefined });
+      r = await fetch(URL_ + path, { method, headers: headers(Object.assign({}, o.prefer ? { Prefer: o.prefer } : {}, o.range ? { Range: o.range } : {})), body: o.body != null ? JSON.stringify(o.body) : undefined, signal: ctrl ? ctrl.signal : undefined });
+      txt = await r.text();
     } catch (e) { throw new ApiError("Keine Verbindung zum Server.", { network: true, retryable: true }); }
+    finally { clearTimeout(uhr); }
     if (r.status === 401 && session && !o._retried) {
       try { await refresh(); return request(method, path, Object.assign({}, o, { _retried: true })); } catch (e) { if (e.network) throw e; }
     }
     if (!r.ok) {
-      const j = await r.json().catch(() => ({}));
-      throw new ApiError(j.message || j.msg || ("HTTP " + r.status), { status: r.status, code: j.code || "", retryable: r.status >= 500 || r.status === 429 || r.status === 408, detail: j.details || j.hint || "" });
+      let j = {}; try { j = JSON.parse(txt) || {}; } catch (e) {}
+      throw new ApiError(j.message || j.msg || ("HTTP " + r.status), { status: r.status, code: j.code || "", retryable: r.status >= 500 || [402, 408, 429].includes(r.status), detail: j.details || j.hint || "" });
     }
-    if (o.raw) return r;
-    if (r.status === 204) return null;
-    const txt = await r.text(); return txt ? JSON.parse(txt) : null;
+    return r.status === 204 || !txt ? null : JSON.parse(txt);
   }
   const rest = (table, qs) => "/rest/v1/" + table + (qs ? "?" + qs : "");
   const get = (table, qs) => request("GET", rest(table, qs || "select=*"));
   async function getAll(table, qs, pageSize) {
     const page = pageSize || 1000; let out = [], from = 0;
     for (let i = 0; i < 50; i++) {
-      const rows = await request("GET", rest(table, qs), { range: from + "-" + (from + page - 1) });
+      const rows = await request("GET", rest(table, qs + "&limit=" + page + "&offset=" + from));   // nicht mit Range: Dann schickt der Server alles ungepackt, bei schwachem Netz dauert das zu lange
       out = out.concat(rows || []); if (!rows || rows.length < page) break; from += page;
     }
     return out;
   }
-  async function insert(table, row, o) { const r = await request("POST", rest(table, o && o.qs), { body: row, prefer: "return=representation" + (o && o.ignoreDuplicates ? ",resolution=ignore-duplicates" : "") }); return Array.isArray(row) ? r : (r && r[0]); }
-  async function patch(table, filter, body) { return request("PATCH", rest(table, filter), { body, prefer: "return=representation" }); }
-  async function del(table, filter) { return request("DELETE", rest(table, filter)); }
+  /** Zählt bei Beginn und Ende jeder Änderung hoch. Wer gerade lädt, merkt daran, dass das Geladene schon wieder alt sein kann (ladeAlles) */
+  let nr = 0;
+  const zaehl = p => { nr++; const f = () => { nr++; }; p.then(f, f); return p; };
+  async function insert_(table, row, o) { const r = await request("POST", rest(table, o && o.qs), { body: row, prefer: "return=representation" + (o && o.ignoreDuplicates ? ",resolution=ignore-duplicates" : "") }); return Array.isArray(row) ? r : (r && r[0]); }
+  const insert = (table, row, o) => zaehl(insert_(table, row, o));
+  const patch = (table, filter, body) => zaehl(request("PATCH", rest(table, filter), { body, prefer: "return=representation" }));
+  const del = (table, filter) => zaehl(request("DELETE", rest(table, filter)));
   async function rpc(fn, args) { return request("POST", "/rest/v1/rpc/" + fn, { body: args || {} }); }
   /** Existiert eine Tabelle? (404 / PGRST205 = fehlt) */
   async function tableExists(table) {
@@ -173,9 +179,21 @@
   /* ---------------- Outbox (Offline-Schreibpuffer) ----------------
      Nur für idempotente Schreibvorgänge: Inserts mit vom Client erzeugter
      ID (doppelte werden ignoriert) und PATCH/DELETE per ID. */
-  let outbox = ls.get(LS_OUTBOX, []);
-  let flushing = false;
+  let outbox = [].concat(ls.get(LS_OUTBOX, [])).filter(x => x && x.path);
+  let flushing = null;
   const saveOutbox = () => { ls.set(LS_OUTBOX, outbox); emit("outbox", outbox.length); };
+  /* Unterwegs: Was in der Kette wartet oder abgeschickt ist, steht auch auf dem Gerät, bis der Server geantwortet hat.
+     Wird die App vorher geschlossen, kommt es beim nächsten Start in den Puffer und geht dann raus. Zwei Dinge gehen nicht noch einmal raus,
+     sonst überschreiben sie, was ein anderes Gerät inzwischen gespeichert hat:
+     – eine Änderung, die vor mehr als zehn Minuten abgeschickt wurde (los). Sie ist fast immer angekommen, nur die Antwort fehlt
+     – der Zwischenstand einer laufenden Übung. Er liegt sowieso auf dem Gerät und geht beim Weitermachen neu raus */
+  const LS_WEG = "lc_unterwegs", weg = [], wegMerken = () => { if (weg.length) ls.set(LS_WEG, weg); else ls.del(LS_WEG); };
+  const nochmal = x => x.method !== "PATCH" || (/\/training_sessions\?/.test(x.path) ? !/^(active|paused)$/.test((x.body || {}).status) : !x.los || Date.now() - x.los < 6e5);
+  try {
+    const alt = ls.get(LS_WEG, []); ls.del(LS_WEG);   // erst Platz machen, dann schreiben: Der Speicher kann fast voll sein
+    const rest = alt.filter(x => nochmal(x) && !outbox.some(o => o.id === x.id));
+    if (rest.length) { outbox = outbox.concat(rest); ls.set(LS_OUTBOX, outbox); }
+  } catch (e) { console.warn("Unterwegs", e); }   // ein kaputter Eintrag darf den Start nicht verhindern
   async function sendOp(op) {
     if (op.method === "POST") return request("POST", op.path, { body: op.body, prefer: "return=minimal,resolution=ignore-duplicates" });
     if (op.method === "PATCH") return request("PATCH", op.path, { body: op.body, prefer: "return=minimal" });
@@ -188,30 +206,37 @@
   function write(method, table, filterOrNull, body) {
     const op = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), uid: session && session.user ? session.user.id : null, method, path: method === "RPC" ? "/rest/v1/rpc/" + table : rest(table, filterOrNull), body, ts: Date.now(), tries: 0 };
     const run = async () => {
+      // Laufende Übung: Der neueste Eintrag ersetzt ältere, wenn er alle ihre Felder auch enthält (den ersten nicht, der ist vielleicht gerade
+      // unterwegs). Sonst ist der Speicher nach zehn Minuten ohne Netz voll, und alles danach geht verloren
+      if (method === "PATCH" && table === "training_sessions") outbox = outbox.filter((x, i) => !i || x.method !== "PATCH" || x.path !== op.path || Object.keys(x.body || {}).some(k => !(k in body)));
       if (outbox.length) { outbox.push(op); saveOutbox(); flush(); return { queued: true }; }   // Reihenfolge wahren
+      op.los = Date.now(); wegMerken();
       try { await sendOp(op); return { ok: true }; }
       catch (e) { if (e.network || e.retryable) { outbox.push(op); saveOutbox(); return { queued: true }; } throw e; }
     };
-    const p = chain.then(run, run); chain = p.catch(() => {});
+    weg.push(op); wegMerken(); const da = () => { weg.splice(weg.indexOf(op), 1); wegMerken(); };
+    const p = zaehl(chain.then(run, run)); p.then(da, da); chain = p.catch(() => {});
     return p;
   }
-  const idle = () => chain;
-  async function flush() {
-    if (flushing || !outbox.length) return;
-    flushing = true;
-    try {
-      while (outbox.length) {
-        const op = outbox[0];
-        // Puffer eines anderen Kontos nie unter dem aktuellen Konto senden
-        if (op.uid && !openMode && (!session || !session.user || session.user.id !== op.uid)) { if (!session) break; outbox.shift(); saveOutbox(); continue; }
-        try { await sendOp(op); outbox.shift(); saveOutbox(); }
-        catch (e) {
-          if (e.network || e.retryable) { op.tries++; saveOutbox(); break; }
-          const failed = ls.get(LS_FAILED, []); failed.push(Object.assign({}, op, { error: e.message, status: e.status })); ls.set(LS_FAILED, failed.slice(-50));
-          outbox.shift(); saveOutbox(); emit("failed", e);
-        }
+  /** Wartet, bis alles Angefangene gespeichert ist – auch die Einstellungen (js/speichern.js) */
+  const idle = () => Promise.all([chain, flushing, typeof spNachreichen === "function" ? spNachreichen() : null]);
+  /** Liegengebliebenes nachreichen. Läuft schon ein Durchgang, wartet man auf diesen */
+  function flush() {
+    if (!flushing && outbox.length) flushing = zaehl(abgeben().finally(() => { flushing = null; }));
+    return flushing || Promise.resolve();
+  }
+  async function abgeben() {
+    while (outbox.length) {
+      const op = outbox[0];
+      // Puffer eines anderen Kontos nie unter dem aktuellen Konto senden
+      if (op.uid && !openMode && (!session || !session.user || session.user.id !== op.uid)) { if (!session) break; outbox.shift(); saveOutbox(); continue; }
+      try { await sendOp(op); outbox.shift(); saveOutbox(); }
+      catch (e) {
+        if (e.network || e.retryable) { op.tries++; saveOutbox(); break; }
+        const failed = ls.get(LS_FAILED, []); failed.push(Object.assign({}, op, { error: e.message, status: e.status })); ls.set(LS_FAILED, failed.slice(-50));
+        outbox.shift(); saveOutbox(); emit("failed", e);
       }
-    } finally { flushing = false; }
+    }
     if (!outbox.length) emit("synced");
   }
   if (typeof window !== "undefined") {
@@ -220,7 +245,8 @@
   }
 
   /* ---------------- Snapshot ---------------- */
-  function saveSnapshot(data) { if (!session && !openMode) return; ls.set(LS_SNAP, { user: openMode ? "open" : session.user && session.user.id, at: Date.now(), data }); }
+  /** at = wann zuletzt mit dem Server abgeglichen. Ohne Netz bleibt diese Zeit stehen, auch wenn hier weitergelernt wird */
+  function saveSnapshot(data, at) { if (!session && !openMode) return; ls.set(LS_SNAP, { user: openMode ? "open" : session.user && session.user.id, at: at || Date.now(), data }); }
   function loadSnapshot() { const s = ls.get(LS_SNAP, null); if (!s) return null; if (s.user === "open" || openMode) return s; if (!session || !session.user || s.user !== session.user.id) return null; return s; }
 
   /* ---------------- Dateien (Supabase Storage) ---------------- */
@@ -263,14 +289,16 @@
 
   root.Api = {
     configure(url, key) { URL_ = url; KEY = key; },
-    ApiError, on, ls,
+    ApiError, on, emit, ls,
     get session() { return session; }, get user() { return session && session.user; },
     signIn, signUp, signOut, recover, updatePassword, refresh, handleRedirect,
     dropSession: () => setSession(null), get isOpen() { return openMode; },
     setOpen(v) { openMode = !!v; try { localStorage.setItem("lc_open", v ? "1" : "0"); } catch (e) {} },
     takeAccessFromHash, hasAccess, accessLogin, createAccessLink, accessLink, forgetAccess: () => ls.del(LS_ACCESS),
     request, get, getAll, insert, patch, del, rpc, tableExists,
-    write, flush, idle, get pending() { return outbox.length; }, failed: () => ls.get(LS_FAILED, []), clearFailed: () => ls.del(LS_FAILED),
+    write, flush, idle, get pending() { return outbox.length; }, get nr() { return nr; },
+    /** Zeilen einer Tabelle, die noch auf dem Weg zum Server sind */
+    wartend: table => outbox.filter(op => op.method === "POST" && op.path === rest(table)).map(op => op.body), failed: () => ls.get(LS_FAILED, []), clearFailed: () => ls.del(LS_FAILED),
     saveSnapshot, loadSnapshot, invoke, upload, publicUrl, removeObject
   };
 })(typeof window !== "undefined" ? window : globalThis);

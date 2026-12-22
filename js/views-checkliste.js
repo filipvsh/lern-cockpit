@@ -30,6 +30,10 @@ function klCheckCard(k) {
   return '<a class="card dr-card kc-card" href="#/klausur/' + esc(k.id) + '?tab=checkliste"><span class="dr-ic">✅</span><span class="dr-tx"><b>' + (c ? "Checkliste: " + ok + " von " + c.items.length + " „Kann ich“" : "Checkliste anlegen") + '</b><span class="t-sub">' + (c ? "Erklärungen, Heft-Aufgaben, Selbsteinschätzung" : "Themenzettel fotografieren – die App baut die Checkliste") + '</span></span><span class="chev">' + ICO.chev + '</span></a>';
 }
 
+/** Kurzname eines Punkts. Ist er nur der abgeschnittene Anfang vom Satz auf dem Zettel, dann "" (die Seite zeigt lieber den ganzen Satz) */
+const ckKurz = i => { const s = String(i.short || "").replace(/\s*(…|\.\.\.)$/, "").trim(), t = String(i.title || ""); return s && !(s !== t && t.startsWith(s)) ? i.short : ""; };
+const ckName = i => i.nr + (ckKurz(i) ? " · " + ckKurz(i) : "");
+
 /* ---------- Tab „Checkliste“ im Klausur-Modus ---------- */
 function kmCheckliste(k) {
   const c = klCheck(k.id); const p = ROUTE.query.p;
@@ -40,13 +44,16 @@ function kmCheckliste(k) {
     '<button class="btn primary lg wide" id="kc_ai" disabled>Checkliste erstellen</button><div id="kc_busy"></div></div>' +
     '<div class="kc-or">oder</div><div class="kc-opt"><b>✏️ Punkte selbst eintippen</b><span class="t-sub">Eine Zeile = ein Punkt. Eine Zeile mit „:“ am Ende wird Überschrift. Funktioniert auch ohne KI.</span>' +
     '<textarea id="kc_text" rows="6" placeholder="Grammatik:&#10;1. passé composé mit être&#10;2. Adjektive angleichen&#10;Wortschatz:&#10;3. Kleidung (Unité 3)"></textarea><button class="btn lg wide" id="kc_textgo">Checkliste anlegen</button></div></div>';
-  const st = c.st || {}; const ok = c.items.filter(i => st[i.nr] === "ok").length; const next = c.items.find(i => st[i.nr] !== "ok");
+  const st = c.st || {}; const ok = c.items.filter(i => st[i.nr] === "ok").length; 
   const areas = [...new Set(c.items.map(i => i.area || ""))];
-  const kp = typeof kaPointMap === "function" ? kaPointMap(k.id) : {};
+  const kp = typeof kaPointMap === "function" ? kaPointMap(k.id) : {}, tr = trainingOf(k), tp = tr ? trPunktStand(tr) : {};
+  const stand = nr => { const t = tp[nr], b = kp[nr]; if (!t) return typeof kaPointHtml === "function" ? kaPointHtml(b) : ""; return '<span class="ck-p">' + progBar(Math.round(t.ok / t.n * 100), t.ok === t.n ? "g" : "") + '<i>Training ' + t.ok + ' von ' + t.n + '</i></span>'; };
+  // Weiter mit dem Punkt, bei dem im Training am wenigsten sitzt (ohne Training: der Reihe nach)
+  const quote = i => tp[i.nr] ? tp[i.nr].ok / tp[i.nr].n : 1, offen = c.items.filter(i => st[i.nr] !== "ok"), next = tr ? offen.slice().sort((a, b) => quote(a) - quote(b))[0] : offen[0];
   return '<div class="card ck-sum"><div><b>' + ok + ' von ' + c.items.length + '</b> Punkten: „Kann ich“</div>' + progBar(Math.round(ok / c.items.length * 100), ok === c.items.length ? "g" : "") +
-    (next ? '<a class="btn primary ck-next" href="#/klausur/' + esc(k.id) + '?tab=checkliste&p=' + encodeURIComponent(next.nr) + '">' + ICO.play + 'Weiter mit ' + esc(next.nr) + ' · ' + esc(next.short) + '</a>' : '') + '</div>' +
+    (next ? '<a class="btn primary ck-next" href="#/klausur/' + esc(k.id) + '?tab=checkliste&p=' + encodeURIComponent(next.nr) + '">' + ICO.play + 'Weiter mit Punkt ' + esc(ckName(next)) + '</a>' : '') + '</div>' +
     areas.map(a => '<div class="card ck-area">' + (a ? '<h2>' + esc(a) + '</h2>' : '') + c.items.filter(i => (i.area || "") === a).map(i => { const s = st[i.nr];
-      return '<a class="ck-row' + (s ? " " + s : "") + '" href="#/klausur/' + esc(k.id) + '?tab=checkliste&p=' + encodeURIComponent(i.nr) + '"><span class="ck-nr">' + esc(i.nr) + '</span><div class="ck-main"><b>' + esc(i.short) + '</b>' + (i.title !== i.short ? '<span class="ck-t">' + esc(i.title) + '</span>' : '') + (typeof kaPointHtml === "function" ? kaPointHtml(kp[i.nr]) : '') + '</div><span class="ck-st">' + (s ? KC_ST.find(x => x[0] === s)[1] : "") + '</span><span class="chev">' + ICO.chev + '</span></a>'; }).join("") + '</div>').join("") +
+      return '<a class="ck-row' + (s ? " " + s : "") + '" href="#/klausur/' + esc(k.id) + '?tab=checkliste&p=' + encodeURIComponent(i.nr) + '"><span class="ck-nr">' + esc(i.nr) + '</span><div class="ck-main">' + (ckKurz(i) ? '<b>' + esc(i.short) + '</b>' + (i.title !== i.short ? '<span class="ck-t">' + esc(i.title) + '</span>' : '') : '<span class="ck-voll">' + esc(i.title) + '</span>') + stand(i.nr) + '</div><span class="ck-st">' + (s ? KC_ST.find(x => x[0] === s)[1] : "") + '</span><span class="chev">' + ICO.chev + '</span></a>'; }).join("") + '</div>').join("") +
     '<div class="kc-foot"><span class="t-sub">' + (c.src === "ki" ? "Von Claude aus deinem Zettel erstellt – prüfe die Punkte kurz, alles ist änderbar." : "Selbst eingetippt – alles ist änderbar.") + '</span><span><button class="btn sm" id="kc_add">' + ICO.plus + 'Punkt</button> <button class="btn sm" id="kc_reset">Neu anlegen</button></span></div>';
 }
 function kcItem(k, c, it) {
@@ -56,15 +63,17 @@ function kcItem(k, c, it) {
   const kaCard = kp ? '<div class="card ka-card"><b>✏️ Aufgaben im Buch: ' + kp.done + ' von ' + kp.total + ' erledigt</b>' + progBar(Math.round(kp.done / kp.total * 100), kp.done === kp.total ? "g" : "") +
     '<div class="t-sub">' + (kp.done === kp.total ? 'Alle Aufgaben sind abgehakt – dieser Punkt zählt als „Kann ich“.' : 'Der Punkt wird ✅ „Kann ich“, sobald du alle Aufgaben abgehakt hast.') + '</div>' +
     '<div class="ka-links">' + kp.ch.map(h => '<a class="btn sm" href="#/buch/' + esc(kp.course) + '?p=' + encodeURIComponent("a:" + h.id) + '">' + esc(h.short) + ' · ' + h.done + '/' + h.total + '</a>').join("") + '</div></div>' : '';
+  const tr = trainingOf(k), tp = tr ? trPunktStand(tr)[it.nr] : null, offen = tp ? tp.x.filter(x => trState(tr, x.a) !== "ok") : [];
+  const trKarte = tp ? '<div class="card ka-card"><b>✏️ Klausurtraining: ' + tp.ok + ' von ' + tp.n + ' Aufgaben sitzen</b>' + progBar(Math.round(tp.ok / tp.n * 100), tp.ok === tp.n ? "g" : "") + '<div class="ka-links">' + (offen.length ? offen : tp.x).slice(0, 6).map(x => '<a class="btn sm" href="' + esc(trHref(tr, x.a.id)) + '">' + x.nr + ' · ' + esc(x.a.titel) + '</a>').join("") + '</div></div>' : '';
   const learn = (it.learn || []).map(b => '<div class="ck-b">' + (b.h ? '<h3>' + esc(b.h) + '</h3>' : '') + (b.t ? '<p>' + mkMd(b.t) + '</p>' : '') + (b.f ? '<div class="ck-f">' + mkMd(b.f) + '</div>' : '') + (b.ex && b.ex.length ? '<div class="ck-ex"><span>Beispiel</span><ol>' + b.ex.map(x => '<li>' + mkMd(x) + '</li>').join("") + '</ol></div>' : '') + '</div>').join("");
   const paper = (it.paper || []).concat((it.book || []).length ? ["**Buch:** " + it.book.join(" · ")] : []);
-  return '<a class="backlink" href="' + base + '">' + ICO.back + 'Checkliste</a><div class="dr-head">' + (it.area ? '<div class="ck-area-l">' + esc(it.area) + ' · Punkt ' + esc(it.nr) + '</div>' : '<div class="ck-area-l">Punkt ' + esc(it.nr) + '</div>') + '<h1 class="t-large ck-h">' + esc(it.short) + '</h1>' + (it.title !== it.short ? '<div class="ck-quote">„' + esc(it.title) + '“</div>' : '') + '</div>' +
+  return '<a class="backlink" href="' + base + '">' + ICO.back + 'Checkliste</a><div class="dr-head">' + (it.area || ckKurz(it) ? '<div class="ck-area-l">' + [it.area, ckKurz(it) ? "Punkt " + it.nr : ""].filter(Boolean).map(esc).join(" · ") + '</div>' : '') + '<h1 class="t-large ck-h">' + esc(ckKurz(it) || "Punkt " + it.nr) + '</h1>' + (it.title !== it.short ? '<div class="ck-quote">„' + esc(it.title) + '“</div>' : '') + '</div>' +
     '<div class="kc-tools"><button class="btn sm" id="kc_edit" data-nr="' + esc(it.nr) + '">✏️ Bearbeiten</button><button class="btn sm" id="kc_del" data-nr="' + esc(it.nr) + '">🗑 Löschen</button></div>' +
-    '<div class="card ck-self"><b>Wie sicher bist du?</b><div class="seg">' + KC_ST.map(([s, ic, l]) => '<button class="' + (st === s ? "on" : "") + '" data-kcst="' + esc(it.nr) + ':' + s + '">' + ic + ' ' + l + '</button>').join("") + '</div></div>' + kaCard +
+    '<div class="card ck-self"><b>Wie sicher bist du?</b><div class="seg">' + KC_ST.map(([s, ic, l]) => '<button class="' + (st === s ? "on" : "") + '" data-kcst="' + esc(it.nr) + ':' + s + '">' + ic + ' ' + l + '</button>').join("") + '</div></div>' + trKarte + kaCard +
     ((it.keys || []).length && typeof MK !== "undefined" ? '<button class="btn primary lg wide dr-go" data-mkstart="kc:' + esc(k.id) + ':' + esc(it.nr) + '">' + ICO.play + 'Üben (10 Aufgaben)</button>' : '') +
     (learn && it.spoiler ? '<details class="card ck-learn kc-spoil"><summary><h2 style="display:inline">📖 Lösungen</h2> <span class="t-sub">erst nach dem Schreiben aufklappen!</span></summary>' + learn + '</details>' : learn ? '<div class="card ck-learn"><h2>📖 Erklärung</h2>' + learn + '</div>' : '<div class="card ck-learn"><h2>📖 Erklärung</h2><p class="t-sub" style="margin:0 0 10px">Zu diesem Punkt gibt es noch keine Erklärung.</p><button class="btn primary" id="kc_explain" data-nr="' + esc(it.nr) + '">🤖 Von der KI erklären lassen</button><div id="kc_busy"></div></div>') +
     (paper.length ? '<div class="card ck-paper"><h2>✍️ Auf Papier / iPad</h2><ul>' + paper.map(x => '<li>' + mkMd(x) + '</li>').join("") + '</ul></div>' : '') + kcQuiz(it) +
-    '<div class="ck-nav">' + (prev ? '<a class="btn" href="' + base + '&p=' + encodeURIComponent(prev.nr) + '">← ' + esc(prev.nr) + ' · ' + esc(prev.short) + '</a>' : '<span></span>') + (next ? '<a class="btn" href="' + base + '&p=' + encodeURIComponent(next.nr) + '">' + esc(next.nr) + ' · ' + esc(next.short) + ' →</a>' : '') + '</div>';
+    '<div class="ck-nav">' + (prev ? '<a class="btn" href="' + base + '&p=' + encodeURIComponent(prev.nr) + '">← ' + esc(ckKurz(prev) ? ckName(prev) : "Punkt " + prev.nr) + '</a>' : '<span></span>') + (next ? '<a class="btn" href="' + base + '&p=' + encodeURIComponent(next.nr) + '">' + esc(ckKurz(next) ? ckName(next) : "Punkt " + next.nr) + ' →</a>' : '') + '</div>';
 }
 /** nach dem Anlegen: Checkliste zeigen (auch wenn sie auf dem Start-Tab angelegt wurde) */
 function kcShow(k) { const h = "#/klausur/" + k.id + "?tab=checkliste"; if (location.hash === h) route(); else location.hash = h; }

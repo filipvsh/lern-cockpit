@@ -56,15 +56,35 @@ termKey(), examKeys, blitzKeys, testsKey, crSheet …). Klausur-Kacheln, Empfehl
 - Klausurtraining: Kurse mit `"training"` zeigen auf der Klausur-Seite zuerst „Klausurtraining“ – ausgewählte Aufgaben der Lehrkraft, jede auf ihrer eigenen Seite, Ergebnis eintippen → sofort geprüft → Musteraufschrieb mit Randnotizen → „Kann ich“/„Nochmal üben“ (`js/kurs-training.js` prüft, `js/views-training.js` zeigt, `css/training.css` gestaltet; Route `#/training/<kursId>?a=<Aufgabe>`; Stand in `kurs_training`).
 - Gemerkte Aufgaben: Knopf „🔖 Merken“ an jeder Teilaufgabe im Training und an jeder Aufgabe im Buch; Liste nach Themenbereich unter `#/gemerkt/<kursId>` mit „Text kopieren“ für den Chat. `js/merken.js` (Texte, getestet), `js/views-merken.js` (Anzeige), Stand `einstellungen.kurs_merk`.
 
+## Tagesplan, Klausurtag, Speichern (seit Version 52)
+
+- **Startseite = ein großer Knopf** (`dashNow` in app.js, Schritte aus `todayPlan`/`examMissionItems` in store.js). Mit Klausurtraining steht dort die
+  konkrete Aufgabe, dazu die Zeitwahl 10/25/45 Minuten (`trRunden`). Reihenfolge kurz vor der Klausur: `TR.wichtig` (Punkte der Checkliste mit der größten Lücke zuerst).
+  Am Vorabend kommen Merkblatt und Tasche dazu, nach 21 Uhr stehen sie vorn. Am Klausurtag zeigt `dashHeute` nur noch Uhrzeit, Merkblatt, Tasche und „Klausur geschrieben“.
+- „Später“ und „Schon erledigt“ merkt sich `einstellungen.plan_merk`. Angefangene Übungen, die länger als 3 Stunden liegen, verdecken den Plan nicht mehr (`tsLiegt`).
+- **Vokabeln in Tagespaketen:** Sind mehr als 20 fällig, gilt überall ein Paket von 20 (`vocabPaket`), neue Wörter kommen erst danach wieder dazu.
+  Der Schritt übt genau die Karten, die er ankündigt: `planCards()` für den Tag, `examPaket(k)` für Klausur-Wörter (höchstens eine Runde, neue Wörter gehen vor).
+- **Speichern** (`js/speichern.js`): `setSetting` gilt sofort, bleibt auf dem Gerät, bis der Server es hat, und wird dort mit dem Stand anderer Geräte
+  zusammengeführt (Stand vorher, hier, dort; siehe `docs/ARCHITEKTUR.md`). Die Oberfläche wartet nie darauf; wer den Server wirklich braucht: `await Api.idle()`.
+  Im App-Code nie direkt in die Tabelle `einstellungen` schreiben, sonst löscht ein Gerät dem anderen etwas.
+- **Abgleich im Hintergrund:** zeichnet mit `route({ still: true })` neu, Eingetipptes, Lesestelle und aufgeklappte Kästen bleiben. Laden nur über `ladeAlles()`:
+  Hat Filip inzwischen etwas geändert (`Api.nr`), wird das Geladene verworfen und neu geholt.
+- **Klausur verlegt:** Tage bis zur Klausur nie aus `c.datum` rechnen, sondern mit `kursDatum(c)`; Lernplan und Blöcke über `kursPlan(c)` und `kursTag(c, tag)`, sie wandern mit.
+- **Tasten:** Handler am Dokument fragen zuerst `tasteFrei(e)`. Sonst löst Enter im Taschenrechner oder in einem Fenster die Aufgabe dahinter aus.
+- Fehlerheft: Begriffe und Quizfragen zählen je Lösung einzeln (`fehlerId`).
+- Übungsrunde: Nach einer falschen Antwort erklärt `mkWarum` den Grund – passende Merkblatt-Zeile, typischer Fehler, bei Begriffen auch, womit sie verwechselt wurden (`mkVerwechselt`).
+  Danach kommt die Aufgabe noch einmal: Begriffe genau gleich, Rechenaufgaben mit neuen Zahlen.
+
 ## Technik
 
 - Neue js-Datei: in `index.html` (Reihenfolge beachten) **und** in `sw.js` SHELL eintragen.
 - `APP_VERSION` in index.html == `CACHE="lc-vN"` in sw.js (Test prüft das) – bei jedem Update erhöhen.
+  `sw.js` holt Dateien immer mit Rückfrage beim Server (`cache: "no-store"`/`"no-cache"`). Nicht entfernen: GitHub Pages lässt den Browser sonst 10 Minuten lang alte js-Dateien zur neuen Seite mischen.
 - Neue Route: `V.<name>` + Bind-Funktion in der `bindPage`-Map in app.js, ggf. `OWN_HEADER`.
   Router kennt nur eine Unterebene (`ROUTE.sub`), mehr über `ROUTE.query`.
 - Einstellungen über `setting()`/`setSetting()` (Tabelle einstellungen) – keine neuen Tabellen anlegen;
   falls doch nötig: SQL an Filip geben. Nur INSERT und PATCH, kein DELETE.
 - Content-Packs (`js/content-packs.js`) laufen einmal; neue IDs auch in `tests/mock-backend.mjs` PACK_IDS.
-- Tests: `npm test` (Unit + Migration), `node tests/e2e.mjs [Filter]` (Playwright, ~15 min),
+- Tests: `npm test` (Unit + Migration), `node tests/e2e.mjs [Filter]` (Playwright, ~15 min; schneller: Szenarien einzeln und mehrere nebeneinander starten),
   `node tests/audit.mjs <ordner>` (Handy-Screenshots).
 - Nie den privaten VAPID-Key committen.

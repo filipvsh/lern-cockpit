@@ -8,21 +8,42 @@
    #/fehler[?fach=…]
    ===================================================================== */
 const FEHLER_MAX = 150;
-let FEHLER_SAVE = null;
 const fehlerAll = () => (setting("fehlerheft", []) || []).filter(e => e && e.key);
 const fehlerOf = f => fehlerAll().filter(e => e.fach === f);
-function fehlerStore(list) {
-  STATE.settings.fehlerheft = list.slice(-FEHLER_MAX);
-  clearTimeout(FEHLER_SAVE); FEHLER_SAVE = setTimeout(() => setSetting("fehlerheft", STATE.settings.fehlerheft), 1500);
-}
-const fehlerFlush = async () => { if (FEHLER_SAVE) { clearTimeout(FEHLER_SAVE); FEHLER_SAVE = null; await setSetting("fehlerheft", fehlerAll()); } };
+const fehlerStore = list => setSetting("fehlerheft", list.slice(-FEHLER_MAX), 1500);
+const fehlerFlush = () => spJetzt();
+/** Begriffe und Quizfragen teilen sich je Kapitel einen Schlüssel (beg_, def_, quiz_). Damit jeder Begriff für sich zählt, gehört dort die Lösung zur id. */
+const FE_SAMMEL = /(^|:)(beg|def|quiz)_/;
+const feKurz = a => String(a == null ? "" : a).slice(0, 120);
+const fehlerId = (src, key, answer) => src + ":" + key + (src === "mathe" && FE_SAMMEL.test(key) ? "|" + feKurz(answer) : "");
 /** Fehler merken (gleiche Aufgabe → Zähler hoch, neueste Form behalten) */
 function fehlerAdd(e) {
-  const list = fehlerAll(); const id = e.src + ":" + e.key; const old = list.find(x => x.id === id);
-  const row = Object.assign({}, e, { id, d: todayISO(), n: old ? (old.n || 1) + 1 : 1, given: String(e.given == null ? "" : e.given).slice(0, 80), prompt: String(e.prompt || "").slice(0, 200), answer: String(e.answer || "").slice(0, 120) });
-  fehlerStore(list.filter(x => x.id !== id).concat([row]));
+  const list = fehlerAll(), answer = feKurz(e.answer), id = fehlerId(e.src, e.key, answer);
+  const alt = x => x.id === id || (x.id === e.src + ":" + e.key && x.answer === answer);   // auch Einträge von früher (ohne Lösung in der id)
+  const old = list.find(alt);
+  const row = Object.assign({}, e, { id, d: todayISO(), n: old ? (old.n || 1) + 1 : 1, given: String(e.given == null ? "" : e.given).slice(0, 80), prompt: String(e.prompt || "").slice(0, 200), answer });
+  fehlerStore(list.filter(x => !alt(x)).concat([row]));
 }
-function fehlerResolve(src, key) { const id = src + ":" + key; const list = fehlerAll(); if (list.some(x => x.id === id)) fehlerStore(list.filter(x => x.id !== id)); }
+/** Richtig gelöst → genau diesen Eintrag streichen */
+function fehlerResolve(src, key, answer) {
+  const sammel = src === "mathe" && FE_SAMMEL.test(key), id = fehlerId(src, key, answer), weg = x => x.id === id || (x.id === src + ":" + key && (!sammel || x.answer === feKurz(answer)));
+  const list = fehlerAll(); if (list.some(weg)) fehlerStore(list.filter(x => !weg(x)));
+}
+/** Aufgabe zu einem Eintrag: bei Begriffen und Quizfragen genau dieselbe, bei Rechenaufgaben dieselbe Art mit neuen Zahlen. null = gibt es im Kurs nicht mehr */
+function fehlerAufgabe(e, lvl) {
+  if (e.src !== "mathe" || !(MK.GEN[e.key] || e.key === "graph:pick")) return null;
+  if (!FE_SAMMEL.test(e.key)) return MK.make(e.key, lvl, Math.random, GRAPH_FUNCS);
+  for (let i = 0; i < 400; i++) { const t = MK.make(e.key, lvl); if (feKurz(MK.answerText(t)) === e.answer) return t; }
+  return null;
+}
+/** Runde „Fehler üben“: neueste zuerst, höchstens 10. Gibt es nur wenige Rechenaufgaben, kommen sie mit neuen Zahlen öfter. */
+function fehlerAufgaben(fach, lvl) {
+  const es = fehlerAll().filter(e => e.src === "mathe" && (e.fach || "Mathe") === fach).slice().reverse();
+  const out = []; es.forEach(e => { if (out.length < 10) { const t = fehlerAufgabe(e, lvl); if (t) out.push(t); } });
+  const zahl = out.filter(t => !FE_SAMMEL.test(t.key)).map(t => t.key);
+  for (let i = 0; zahl.length && out.length < 5; i++) out.push(MK.make(zahl[i % zahl.length], lvl, Math.random, GRAPH_FUNCS));
+  return out;
+}
 /** Anzeige-Name einer Gruppe */
 function fehlerGroupName(e) {
   if (e.src === "drill") { const t = DRILL.TOPICS.find(x => x.id === e.topic); return "Grammatik · " + (t ? t.short : e.topic); }
@@ -35,15 +56,17 @@ const fehlerGroupKey = e => e.src === "drill" ? "drill:" + e.topic : e.fach && e
 const givenText = g => g === "none" ? "keine Lösung" : Array.isArray(g) ? g.filter(x => String(x || "").trim()).join(" | ") : g == null ? "" : String(g);
 
 V.fehler = () => {
+  if (typeof LERNKURSE === "function") LERNKURSE();   // meldet die Aufgaben der Datenbank-Kurse an
   const f = ROUTE.query.fach || ""; const list = fehlerAll().filter(e => !f || e.fach === f).slice().reverse();
-  const head = pageHead("📕 Fehlerheft" + (f ? " · " + esc(f) : ""), { back: f ? ["#/fach/" + encodeURIComponent(f), f] : ["#/faecher", "Fächer"], sub: "Hier landet alles, was du falsch hattest. Übe genau diese Aufgaben – richtig gelöst, verschwinden sie." });
+  const head = pageHead("📕 Fehlerheft" + (f ? " · " + esc(f) : ""), { back: f ? ["#/fach/" + encodeURIComponent(f), f] : ["#/faecher", "Fächer"], sub: "Hier landet alles, was du falsch hattest. Tippe eine Aufgabe an, um die Lösung zu sehen. Richtig geübt, verschwindet sie." });
   if (!list.length) return head + '<div class="card">' + emptyState("check", "Keine offenen Fehler", "Super! Sobald du in Mathe-Übungen, im Grammatik-Drill oder in Probe-Klausuren etwas falsch hast, steht es hier.") + '</div>';
   const groups = {}; list.forEach(e => { const g = fehlerGroupKey(e); (groups[g] = groups[g] || []).push(e); });
-  return head + '<div class="fe-sum card"><b>' + plural(list.length, "Aufgabe", "Aufgaben") + '</b> zum Üben' + (f ? "" : " in " + plural([...new Set(list.map(e => e.fach))].length, "Fach", "Fächern")) + '</div>' +
+  return head + '<div class="fe-sum card"><b>' + plural(list.length, "offener Fehler", "offene Fehler") + '</b>' + (f ? "" : " in " + plural([...new Set(list.map(e => e.fach))].length, "Fach", "Fächern")) + '</div>' +
     Object.entries(groups).map(([g, es]) => {
       const byName = {}; es.forEach(e => { const n = fehlerGroupName(e); (byName[n] = byName[n] || []).push(e); });
-      return '<div class="card fe-group"><div class="km-row-h"><h2 style="margin:0">' + esc(es[0].fach) + (g.startsWith("drill:") ? " · Grammatik" : "") + '</h2><button class="btn primary sm" data-fepractice="' + esc(g) + '">' + ICO.play + 'Fehler üben (' + es.length + ')</button></div>' +
-        Object.entries(byName).map(([n, xs]) => '<div class="fe-sub">' + esc(n) + '</div>' + xs.slice(0, 12).map(e => '<div class="fe-row"><div class="fe-q">' + esc(e.prompt) + '</div><div class="fe-a">Richtig: <b>' + esc(e.answer) + '</b>' + (e.given ? ' · du: <s>' + esc(e.given) + '</s>' : '') + (e.n > 1 ? ' · <span class="fe-n">' + e.n + '× falsch</span>' : '') + '</div><button class="fe-ok" data-feok="' + esc(e.id) + '" title="Kann ich jetzt">✓</button></div>').join("")).join("") + '</div>';
+      const ub = es.filter(e => e.src === "drill" || fehlerAufgabe(e, mkLvl())).length;
+      return '<div class="card fe-group"><div class="km-row-h"><h2 style="margin:0">' + esc(es[0].fach) + (g.startsWith("drill:") ? " · Grammatik" : "") + '</h2>' + (ub ? '<button class="btn primary sm" data-fepractice="' + esc(g) + '">' + ICO.play + 'Fehler üben (' + ub + ')</button>' : '') + '</div>' + (ub < es.length ? '<p class="t-sub fe-hin">' + (ub ? (es.length - ub === 1 ? "Zu einer Aufgabe" : "Zu " + (es.length - ub) + " Aufgaben") : "Hier") + ' gibt es keine Übung mehr. Sieh dir die Lösung an und tipp auf ✓, wenn du es kannst.</p>' : '') +
+        Object.entries(byName).map(([n, xs]) => '<div class="fe-sub">' + esc(n) + '</div>' + xs.slice(0, 12).map(e => '<div class="fe-row"><details class="fe-d"><summary class="fe-q">' + esc(e.prompt) + (e.n > 1 ? ' <span class="fe-n">' + e.n + '× falsch</span>' : '') + '</summary><div class="fe-a">Richtig: <b>' + esc(e.answer) + '</b>' + (e.given ? ' · du: <s>' + esc(e.given) + '</s>' : '') + '</div></details><button class="fe-ok" data-feok="' + esc(e.id) + '" title="Kann ich jetzt" aria-label="Kann ich jetzt">✓</button></div>').join("") + (xs.length > 12 ? '<div class="t-sub fe-mehr">und ' + (xs.length - 12) + ' weitere</div>' : '')).join("") + '</div>';
     }).join("");
 };
 function bindFehler() {

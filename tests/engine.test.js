@@ -483,6 +483,18 @@ test("Syntax: jede Datei in js/ und sw.js lässt sich parsen", () => {
   for (const f of fs.readdirSync(dir).filter(x => x.endsWith(".js")).map(x => path.join(dir, x)).concat([path.join(__dirname, "../sw.js")]))
     assert.doesNotThrow(() => new vm.Script(fs.readFileSync(f, "utf8"), { filename: f }), f);
 });
+test("Antworten: Alle angezeigten Lösungen auf einmal getippt gelten, eine falsche dabei nicht", () => {
+  const ok = (a, l, s) => E.checkAnswer(a, E.answerVariants(l), s).verdict;
+  assert.equal(ok("der Künstler / die Künstlerin", "der Künstler / die Künstlerin", "de"), "correct"); assert.equal(ok("die Künstlerin/der Künstler", "der Künstler / die Künstlerin", "de"), "correct");
+  assert.equal(ok("gut, also", "gut, also", "de"), "correct"); assert.equal(ok("gelingen; schaffen", "gelingen, schaffen; erfolgreich sein", "de"), "correct");
+  assert.notEqual(ok("der Künstler / das Bild", "der Künstler / die Künstlerin", "de"), "correct"); assert.notEqual(ok("gut, aber", "gut, also", "de"), "correct"); assert.notEqual(ok("/", "gut, also", "de"), "correct"); assert.notEqual(ok("4/3", "3/4", "de"), "correct");
+});
+test("sw.js: Jede Datei der Liste gibt es, und jede Datei aus index.html steht in der Liste", () => {   // fehlt eine, wird das Update nie fertig
+  const fs = require("fs"), path = require("path"), da = f => path.join(__dirname, "..", f);
+  const liste = JSON.parse(/const SHELL=(\[.*?\])/.exec(fs.readFileSync(da("sw.js"), "utf8"))[1]), html = fs.readFileSync(da("index.html"), "utf8");
+  liste.forEach(f => assert.ok(f === "./" || fs.existsSync(da(f)), f + " fehlt")); assert.equal(new Set(liste).size, liste.length, "nichts doppelt");
+  [...html.matchAll(/(?:src|href)="((?:js|css)\/[^"]+)"/g)].forEach(m => assert.ok(liste.includes("./" + m[1]), m[1] + " fehlt in SHELL"));
+});
 test("Version in index.html passt zum Cache-Namen in sw.js", () => {
   const fs = require("fs"), path = require("path");
   const v = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8").match(/const APP_VERSION="(\d+)"/)[1];
@@ -678,6 +690,9 @@ test("Erdkunde-Lernkurs Endogene Kräfte: Fachbegriffe eintippen, Generatoren, P
   const EK = require("../js/erdkunde.js");
   assert.ok(EK.wordOk(["Asthenosphäre"], "astenosphaere"), "ein Tippfehler ok");
   assert.ok(EK.wordOk(["Slab Pull", "Plattenzug"], "slab-pull") && EK.wordOk(["Subduktion"], " SUBDUKTION "));
+  const M = { answer: ["asymmetrisch"], kind: "word", andere: [["symmetrisch", "gleichberechtigt"], ["Dialog", "Gespräch", "Zwiegespräch"]] };
+  assert.ok(MKK.check(M, "Asymmetrisch") && MKK.check(M, "asymetrisch"), "Tippfehler bleibt erlaubt"); assert.ok(!MKK.check(M, "symmetrisch"), "ein anderer Begriff ist kein Tippfehler"); assert.ok(!MKK.check(M, "Dialog"));
+  assert.ok(MKK.check({ answer: ["Schneide", "Schnittpunkt"], kind: "word", andere: [["Schnittpunkt", "gemeinsamer Punkt"]] }, "Schnittpunkt"), "ausdrücklich erlaubte Antwort gilt");
   assert.ok(!EK.wordOk(["Magma"], "Mama"), "kurze Wörter exakt"); assert.ok(!EK.wordOk(["Magma"], ""));
   assert.deepEqual(EK.CH.map(c => c.id), ["lok", "drift", "kraefte", "grenzen", "himalaya", "nepal", "klausur"], "passend zum Unterricht");
   let seed = 11; const rng = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
@@ -960,6 +975,24 @@ test("Training: Formeltext wird sicher zu HTML, Daten werden geprüft und durchg
   const st = m => y => m[y.id] || ""; assert.equal(TR.next(c, st({})).a.id, "x1"); assert.equal(TR.next(c, st({ x1: "ok" }), "x1").a.id, "x2"); assert.equal(TR.next(c, st({ x1: "nochmal", x2: "ok" }), "x2").a.id, "x3", "erst Offenes"); assert.equal(TR.next(c, st({ x1: "nochmal", x2: "ok", x3: "ok" }), "x3").a.id, "x1", "dann Nochmal"); assert.equal(TR.next(c, st({ x1: "ok", x2: "ok", x3: "ok" })), null);
   const bad = f => { const k = JSON.parse(JSON.stringify(t)); f(k); return TR.validate(k, c).join(" "); };
   assert.match(bad(k => k.bloecke[1].aufgaben[0].id = "x1"), /doppelt/); assert.match(bad(k => k.bloecke[0].aufgaben[0].kap = "gibtsnicht"), /gibt es nicht/); assert.match(bad(k => k.bloecke[0].aufgaben[0].teile[0].felder[0].fehler = [[2, "nö"]]), /falsche Rückmeldung/); assert.match(bad(k => k.bloecke[0].aufgaben[0].teile[0].q = "\\f{1}{2"), /Klammern/); assert.match(bad(k => k.bloecke[0].aufgaben[0].buch = ["x|y"]), /im Buch nicht gefunden/);
+});
+test("Training: das Wichtigste zuerst, Runde nach Zeit, Operatoren, Zeitspannen", () => {
+  const TR = require("../js/kurs-training.js"); const a = (id, min, punkte) => ({ id, titel: id, quelle: "Q", min, punkte, teile: [] });
+  const c = { training: { bloecke: [{ id: "b1", titel: "Eins", aufgaben: [a("x1", 5, ["1"]), a("x2", 12, ["1", "2"])] }, { id: "b2", titel: "Zwei", aufgaben: [a("x3", 20, ["2"]), a("x4", 8, ["3"])] }] } };
+  const ids = (m, sp) => TR.wichtig(c, y => m[y.id] || "", sp).map(e => e.x.a.id);
+  assert.deepEqual(ids({}), ["x2", "x1", "x3", "x4"], "zwei offene Punkte zählen mehr, sonst der Reihe nach"); assert.deepEqual(ids({ x1: "ok", x3: "ok" }), ["x2", "x4"], "Gleichstand → der Reihe nach"); assert.deepEqual(ids({ x2: "ok" }), ["x4", "x1", "x3"], "Punkt 3 hat noch keine sichere Aufgabe, 1 und 2 schon je eine");
+  assert.deepEqual(ids({ x2: "nochmal" }, y => y.id === "x2"), ["x1", "x3", "x4", "x2"], "heute schon zurückgestellt → ans Ende"); assert.deepEqual(ids({ x1: "ok", x2: "ok", x3: "ok", x4: "ok" }), []);
+  const l = TR.wichtig(c, () => ""); const r = min => TR.runde(l, min).map(e => e.x.a.id); assert.deepEqual(r(10), ["x1"]); assert.deepEqual(r(25), ["x2", "x1", "x4"]); assert.deepEqual(r(45), ["x2", "x1", "x3", "x4"]); assert.deepEqual(r(3), ["x1"], "passt nichts, dann die kürzeste"); assert.deepEqual(TR.runde([], 10), []);
+  const ops = TR.operatoren({ chapters: [{ sec: [{ tbl: [["Operator", "Bedeutung", "Aufschreiben"], ["angeben, nennen", "nur das Ergebnis", "…"], ["bestimmen", "mit Weg", "…"]] }] }] }); assert.equal(ops.length, 2);
+  const f = t => TR.findeOperatoren(t, ops).map(x => t.slice(x.von, x.bis) + x.op); assert.deepEqual(f("Geben Sie die Nullstellen an. Bestimmen Sie den Grad."), ["Geben0", "Bestimmen1"]); assert.deepEqual(f("Geben Sie den Wert ein."), [], "„geben … ein“ ist nicht „angeben“"); assert.deepEqual(f("Man kann den Grad bestimmen."), []);
+  const z = { typ: "zahlen", a: [7.5, 11], tol: 0.2, zeit: true }; ["zwischen 7:30 und 11:00 Uhr", "von 7:30 bis 11:00", "ab ungefähr 7:30 bis circa 11:00 Uhr", "7:30–11:00"].forEach(t => assert.equal(TR.check(z, t).ok, true, t));
+  const eng = Object.assign({}, z, { tol: 0.02 }); ["7.30 bis 11.00 Uhr", "7,30; 11,00", "7.30 und 11"].forEach(t => assert.equal(TR.check(eng, t).ok, true, t)); assert.equal(TR.check(eng, "7.40; 11.00").ok, false);
+});
+test("Training: Uhrzeit mit Punkt oder Komma zählt als Uhrzeit, eine Dezimalzahl bekommt den Hinweis", () => {
+  const TR = require("../js/kurs-training.js"), f = { typ: "zahl", a: 6.8333, tol: 0.06, zeit: true, fehler: [[6.5, "abgerundet"], [7.3833, "83 Minuten"]] };
+  ["6:50", "6.50", "6,50", "6.50 Uhr", " 6 : 50 "].forEach(t => assert.equal(TR.check(f, t).ok, true, t));
+  assert.match(TR.check(f, "6,83").msg, /Schreib sie noch als Uhrzeit/); assert.equal(TR.check(f, "6.30").msg, "abgerundet"); assert.equal(TR.check(f, "6,5").msg, "abgerundet"); assert.equal(TR.check(f, "7.23").msg, "83 Minuten"); assert.equal(TR.check(f, "7.10").ok, false);
+  assert.equal(TR.check({ typ: "zahl", a: 15, tol: 0.06, zeit: true }, "15.00").ok, true); assert.equal(TR.check({ typ: "zahl", a: 6.5, tol: 0.01 }, "6,50").ok, true, "ohne Uhrzeit bleibt es eine Dezimalzahl");
 });
 test("Graph: eigene Teilstriche, halbe Kästchen und Flächen", () => {
   const KD = require("../js/kurs-db.js"); const p = { fns: ["-x^2/6+4.5"], x: [0, 6], y: [0, 5] };

@@ -255,3 +255,6 @@ a.fl-row:hover,summary.fl-row:hover{background:var(--fill)}
 /* Teilstand eines Checklisten-Punkts (Aufgaben im Buch) */
 .ck-main .ka-p{max-width:280px;margin-top:3px}
 .ka-card{max-width:760px;margin-bottom:var(--s4);display:flex;flex-direction:column;gap:8px}.ka-card .prog{max-width:420px}.ka-links{display:flex;flex-wrap:wrap;gap:8px}
+
+/* Tabellen am Handy: enger gesetzt und mit Silbentrennung, damit sie ohne Wischen passen */
+@media (max-width:640px){.bk-page .ku-tbl th,.bk-page .ku-tbl td{padding:8px 7px;hyphens:auto;overflow-wrap:break-word}}

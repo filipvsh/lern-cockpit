@@ -78,7 +78,7 @@ function lesTask(it, ui) {
 function lesFoot(it, ui) {
   if (ui.checked) {
     const sol = it.type === "speak" ? it.target + (ui.heard ? " (gehört: „" + ui.heard + "“)" : "") : it.type === "pic" ? it.prompt + " – " + it.opts[it.correct].label : it.type === "mc" ? it.opts[it.correct] : it.type === "gap" ? it.full : it.type === "pairs" ? "" : it.target;
-    return '<div class="les-foot ' + (ui.ok ? "ok" : "bad") + '"><div class="les-fb"><b>' + (ui.ok ? ["Super!", "Richtig!", "Klasse!", "Genau!"][LES.i % 4] : "Richtige Lösung:") + '</b>' + (!ui.ok || it.type === "listen" || it.type === "build" ? '<span>' + esc(sol) + (it.de && it.type === "listen" ? " · " + esc(it.de) : "") + '</span>' : '') + '</div><button class="btn lg les-next" id="les_next">Weiter</button></div>';
+    return '<div class="les-foot ' + (ui.ok ? "ok" : "bad") + '"><div class="les-fb"><b>' + (ui.ok ? ["Super!", "Richtig!", "Klasse!", "Genau!"][LES.i % 4] : it.type === "pairs" ? "Geschafft, nicht alle auf Anhieb" : "Richtige Lösung:") + '</b>' + ((!ui.ok && it.type !== "pairs") || it.type === "listen" || it.type === "build" ? '<span>' + esc(sol) + (it.de && it.type === "listen" ? " · " + esc(it.de) : "") + '</span>' : '') + '</div><button class="btn lg les-next" id="les_next">Weiter</button></div>';
   }
   if (it.type === "pairs") return '<div class="les-foot"><span class="t-sub">' + (ui.matched || []).length + ' von ' + it.left.length + ' Paaren</span></div>';
   const ready = it.type === "build" || it.type === "listen" ? (ui.order || []).length > 0 : ui.pick != null;
@@ -141,7 +141,7 @@ function lesListenMic(it, ui) {
 }
 async function lesNext() {
   try { if (LES_REC) LES_REC.abort(); } catch (e) {}
-  LES.i++; LES.ui = {};
+  if (LES.done) return; LES.i++; LES.ui = {}; window.scrollTo(0, 0);
   if (LES.i >= LES.items.length) {
     LES.done = true; LES.xp = LESSON.lessonXP(LES.right, LES.total, LES.best);
     await addXP(LES.xp, { perfect: LES.right === LES.total && !LES.wrongFirst });
@@ -190,7 +190,7 @@ function bindLektion() {
 
 /* Tastatur am Computer: 1–4 wählen, Enter = Prüfen / Weiter, Rücktaste = letzte Kachel weg */
 document.addEventListener("keydown", e => {
-  if (ROUTE.name !== "lektion" || !LES || LES.done || e.target.closest("input,textarea,select") || document.getElementById("mbg")) return;
+  if (ROUTE.name !== "lektion" || !LES || LES.done || e.target.closest("input,textarea,select") || !tasteFrei(e)) return;
   const it = LES.items[LES.i], ui = LES.ui;
   if (e.key === "Enter") { const b = document.getElementById(ui.checked ? "les_next" : "les_check"); if (b && !b.disabled) { e.preventDefault(); b.click(); } return; }
   if (ui.checked) return;

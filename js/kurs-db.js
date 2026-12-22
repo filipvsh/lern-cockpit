@@ -59,14 +59,14 @@
   const wrap = (s, n) => { const out = []; let line = ""; String(s).split(/\s+/).forEach(w => { if (line && (line + " " + w).length > n) { out.push(line); line = w; } else line = line ? line + " " + w : w; }); if (line) out.push(line); return out; };
   /** Fließdiagramm / Wirkungskette: Kästen untereinander mit Pfeilen. step = "Text" oder ["Titel", "Zusatz"] */
   function flow(steps) {
-    const W = 420, bw = 360, x = (W - bw) / 2; let y = 8, g = "";
-    steps.forEach((s, i) => { const [t, sub] = Array.isArray(s) ? s : [s, ""]; const l1 = wrap(t, 40), l2 = sub ? wrap(sub, 52) : []; const h = 16 + l1.length * 17 + l2.length * 14;
+    const W = 330, bw = 318, x = 6; let y = 6, g = "";   // so breit wie die Spalte am Handy → Schrift bleibt 16/14 px groß
+    steps.forEach((s, i) => { const [t, sub] = Array.isArray(s) ? s : [s, ""]; const l1 = wrap(t, 33), l2 = sub ? wrap(sub, 42) : []; const h = 18 + l1.length * 20 + l2.length * 18;
       g += '<rect x="' + x + '" y="' + y + '" width="' + bw + '" height="' + h + '" rx="10" class="e-b' + (i % 3 + 1) + '"/>';
-      l1.forEach((l, j) => { g += '<text x="' + W / 2 + '" y="' + (y + 21 + j * 17) + '" text-anchor="middle" class="e-t">' + esc(l) + '</text>'; });
-      l2.forEach((l, j) => { g += '<text x="' + W / 2 + '" y="' + (y + 20 + l1.length * 17 + j * 14) + '" text-anchor="middle" class="e-s">' + esc(l) + '</text>'; });
+      l1.forEach((l, j) => { g += '<text x="' + W / 2 + '" y="' + (y + 24 + j * 20) + '" text-anchor="middle" class="e-t" style="font-size:16px">' + esc(l) + '</text>'; });
+      l2.forEach((l, j) => { g += '<text x="' + W / 2 + '" y="' + (y + 23 + l1.length * 20 + j * 18) + '" text-anchor="middle" class="e-s" style="font-size:14px">' + esc(l) + '</text>'; });
       y += h;
-      if (i < steps.length - 1) { g += '<line x1="' + W / 2 + '" y1="' + (y + 2) + '" x2="' + W / 2 + '" y2="' + (y + 18) + '" class="e-ar"/><path d="M' + (W / 2 - 6) + ' ' + (y + 16) + 'h12l-6 9z" class="e-arh"/>'; y += 28; } });
-    return '<svg class="eks" viewBox="0 0 ' + W + ' ' + (y + 8) + '" role="img" aria-label="Fließdiagramm">' + g + '</svg>';
+      if (i < steps.length - 1) { g += '<line x1="' + W / 2 + '" y1="' + (y + 2) + '" x2="' + W / 2 + '" y2="' + (y + 16) + '" class="e-ar"/><path d="M' + (W / 2 - 6) + ' ' + (y + 14) + 'h12l-6 9z" class="e-arh"/>'; y += 26; } });
+    return '<svg class="eks" style="max-width:460px;margin:0 auto" viewBox="0 0 ' + W + ' ' + (y + 6) + '" role="img" aria-label="Fließdiagramm">' + g + '</svg>';
   }
   /** Balkendiagramm: rows = [["Name", Zahl, "Anzeige (optional)"]] */
   function bars(rows, title) {
@@ -229,10 +229,10 @@
 
   /* ---------- Eigene Aufgaben ---------- */
   function taskGen(ch, t) {
-    return (r, l) => { const vals = draw(t.vars, r); const f = s => fill(s, vals); const rule = f(t.rule || ch.title); const steps = (t.steps || []).map(f);
-      if (t.type === "num") { const answer = rnd6(typeof t.a === "number" ? t.a : expr(String(t.a), vals)); return { kind: "num", prompt: f(t.q), ask: f(t.ask || "Ergebnis"), answer, tol: t.tol, rule, steps: steps.length ? steps : [MK.fmt(answer)] }; }
-      if (t.type === "word") { const answer = [].concat(t.a).map(f); return { kind: "word", prompt: f(t.q), ask: l === 0 ? f(t.ask || "Antwort") + " – beginnt mit „" + answer[0][0] + "…“" : f(t.ask || "Antwort"), answer, rule, steps: steps.length ? steps : [answer[0]] }; }
-      const right = f(t.a), opts = shuffle([right].concat(t.wrong.map(f)), r); return { kind: "chip", prompt: f(t.q), opts, answer: opts.indexOf(right), rule, steps: steps.length ? steps : [right] }; };
+    return (r, l) => { const vals = draw(t.vars, r); const f = s => fill(s, vals); const rule = f(t.rule || ch.title); const steps = (t.steps || []).map(f), weg = steps.length ? {} : { ohneWeg: true };
+      if (t.type === "num") { const answer = rnd6(typeof t.a === "number" ? t.a : expr(String(t.a), vals)); return { kind: "num", prompt: f(t.q), ask: f(t.ask || "Ergebnis"), answer, tol: t.tol, rule, steps: steps.length ? steps : [MK.fmt(answer)], ...weg }; }
+      if (t.type === "word") { const answer = [].concat(t.a).map(f); return { kind: "word", prompt: f(t.q), ask: l === 0 ? f(t.ask || "Antwort") + " – beginnt mit „" + answer[0][0] + "…“" : f(t.ask || "Antwort"), answer, rule, steps: steps.length ? steps : [answer[0]], ...weg }; }
+      const right = f(t.a), opts = shuffle([right].concat(t.wrong.map(f)), r); return { kind: "chip", prompt: f(t.q), opts, answer: opts.indexOf(right), rule, steps: steps.length ? steps : [right], ...weg }; };
   }
 
   /* ---------- Kurs bauen ---------- */
@@ -248,6 +248,9 @@
       const tk = (c.tasks || []).map((t, j) => { const k = px + "t_" + ch.id + "_" + (t.id || j); G[k] = taskGen(ch, t); return k; });
       ch.keys = [px + "beg_" + ch.id, px + "def_" + ch.id, px + "quiz_" + ch.id].concat(tk); ch.taskKeys = tk; ch.chipKeys = tk.filter((k, j) => c.tasks[j].type === "chip");
       return ch; });
+    // Wo bisher nur die Kapitel-Überschrift als Tipp stand: die Zeilen vom Merkblatt und die typischen Fehler des Kapitels mitgeben
+    chapters.forEach(ch => { const merk = raw.sheet.filter(b => b.ch === ch.id).flatMap(b => b.rows);
+      ch.keys.forEach(k => { const g = G[k]; G[k] = (r, l) => { const o = g(r, l); if (o.rule === ch.title && merk.length) o.merk = merk; o.pit = ch.pit; o.kapitel = ch.short; return o; }; }); });
     Object.assign(MK.GEN, G);
     const examKeys = chapters.map(ch => [px + "quiz_" + ch.id]).concat(chapters.map(ch => [px + "beg_" + ch.id]), chapters.filter(ch => ch.taskKeys.length).map(ch => ch.taskKeys), chapters.map(ch => [px + "def_" + ch.id])).slice(0, 16);
     const crSheet = {}; chapters.forEach(ch => { crSheet[ch.id] = raw.sheet.map((b, i) => b.ch === ch.id ? i : -1).filter(i => i >= 0); });

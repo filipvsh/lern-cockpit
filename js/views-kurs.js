@@ -52,16 +52,17 @@ function kuHome(c) {
   const ps = c.chapters.map(ch => kuProg(c, ch)); const next = c.chapters.findIndex((ch, i) => !rd[c.id + ":" + ch.id] || ps[i] < MK_DONE);
   const vids = c.chapters.flatMap(ch => ch.vids); const seen = videoSeen(); const vs = vids.filter(v => seen[v.id]).length;
   const last = (setting(c.testsKey, []) || []).slice(-1)[0];
-  const plan = c.plan || []; const today = plan.find(p => p.d === todayISO()) || (c.terms ? plan.find(p => p.d > todayISO()) : null);
+  const plan = kursPlan(c); const today = plan.find(p => p.d === todayISO()) || (c.terms ? plan.find(p => p.d > todayISO()) : null);
   const head = '<a class="backlink" href="' + (ex ? "#/klausur/" + esc(ex.id) : "#/fach/" + encodeURIComponent(c.fach)) + '">' + ICO.back + esc(c.fach) + '</a>' +
     '<div class="ku-hero"><div><div class="eyebrow">📚 Lernkurs ' + esc(c.fach) + '</div><h1 class="t-large">' + esc(c.title) + '</h1><div class="t-sub">' + esc(c.sub) + '</div></div>' +
-    (d != null ? '<div class="ku-count"><b>' + (d <= 0 ? "heute" : d) + '</b><span>' + (d === 1 ? "Tag" : d <= 0 ? "" : "Tage") + '</span></div>' : '') + '</div>';
+    (d != null ? '<div class="ku-count"><b' + (d <= 1 ? ' class="w"' : '') + '>' + (d <= 0 ? "heute" : d === 1 ? "morgen" : d) + '</b>' + (d > 1 ? '<span>Tage</span>' : '') + '</div>' : '') + '</div>';
   const nx = next >= 0 ? c.chapters[next] : null;
+  const tr = typeof TR !== "undefined" && TR.has(c) ? c : null;
   const go = '<div class="card ku-go">' + (nx ? '<div><span class="km-rec">Als Nächstes</span><b>Kapitel ' + (next + 1) + ': ' + esc(nx.title) + '</b><span class="t-sub">' + (rd[c.id + ":" + nx.id] ? "Erklärung gelesen – jetzt üben, bis es sitzt" : "Erst lesen und die Beispiele mitrechnen, dann üben") + '</span></div><a class="btn primary lg" href="#/kurs/' + c.id + '?k=' + nx.id + '">' + ICO.play + 'Weiterlernen</a>'
-    : '<div><span class="km-rec">Alles durch 💪</span><b>Jetzt unter Klausurbedingungen testen</b><span class="t-sub">Probe-Klausur in der App + die echte Probeklausur auf Papier</span></div><a class="btn primary lg" href="' + c.exam + '">📝 Probe-Klausur</a>') + '</div>' +
-    (today ? '<div class="card ku-today"><b>📅 Lernplan ' + (today.d === todayISO() ? "heute" : fmtDL(today.d)) + ': ' + esc(today.title) + '</b><ul class="ku-tasks">' + today.tasks.map(t => kuTask(c, t)).join("") + '</ul>' + (c.terms ? '<details class="ku-plan"><summary>Ganzen Lernplan bis zur Klausur zeigen</summary>' + plan.map(p => '<div class="ku-pd' + (p.d === todayISO() ? " today" : p.d < todayISO() ? " past" : "") + '"><b>' + esc(fmtDL(p.d)) + ' · ' + esc(p.title) + '</b><ul class="ku-tasks">' + p.tasks.map(t => kuTask(c, t)).join("") + '</ul></div>').join("") + '</details>' : '') + '</div>' : '');
+    : '<div><span class="km-rec">Alles durch 💪</span><b>Jetzt unter Klausurbedingungen testen</b><span class="t-sub">Probe-Klausur in der App + die echte Probeklausur auf Papier</span></div><a class="btn primary lg" href="' + c.exam + '">📝 Probe-Klausur</a>') + '</div>';
+  const heute = (today ? '<div class="card ku-today"><b>📅 Lernplan ' + (today.d === todayISO() ? "heute" : fmtDL(today.d)) + ': ' + esc(today.title) + '</b><ul class="ku-tasks">' + today.tasks.map(t => kuTask(c, t)).join("") + '</ul>' + (c.terms ? '<details class="ku-plan"><summary>Ganzen Lernplan bis zur Klausur zeigen</summary>' + plan.map(p => '<div class="ku-pd' + (p.d === todayISO() ? " today" : p.d < todayISO() ? " past" : "") + '"><b>' + esc(fmtDL(p.d)) + ' · ' + esc(p.title) + '</b><ul class="ku-tasks">' + p.tasks.map(t => kuTask(c, t)).join("") + '</ul></div>').join("") + '</details>' : '') + '</div>' : '');
   const cr = crState(c); const crDone = c.chapters.filter(ch => cr[ch.id]).length;
-  const crash = '<a class="card ku-crash-card" href="#/kurs/' + c.id + '?k=crash"><span class="ku-cc-ic">🚀</span><div><b>Crashkurs – alles an einem Abend (ca. 2 Std.)</b><span class="t-sub">' + (crDone ? crDone + ' von ' + c.chapters.length + ' Blöcken geschafft – weitermachen' : '' + c.chapters.length + ' Blöcke: kurz Input, dann sofort abgefragt. Am Ende Probe-Klausur.') + '</span>' + progBar(Math.round(crDone / c.chapters.length * 100), crDone === c.chapters.length ? "g" : "") + '</div><span class="chev">' + ICO.chev + '</span></a>';
+  const crash = '<a class="card ku-crash-card" href="#/kurs/' + c.id + '?k=crash"><span class="ku-cc-ic">🚀</span><div><b>Crashkurs – alles einmal durch (' + crDauer(crRest(c)) + ')</b><span class="t-sub">' + (crDone ? crDone + ' von ' + c.chapters.length + ' Blöcken geschafft – weitermachen' : '' + c.chapters.length + ' Blöcke: kurz Input, dann sofort abgefragt. Am Ende Probe-Klausur.') + '</span>' + progBar(Math.round(crDone / c.chapters.length * 100), crDone === c.chapters.length ? "g" : "") + '</div><span class="chev">' + ICO.chev + '</span></a>';
   const tools = '<div class="ku-tools">' +
     (c.bauplan ? '<a class="ku-tool" href="#/kurs/' + c.id + '?k=' + c.bauplan + '"><span>✍️</span><b>So schreibst du</b><small>Aufbau der Antworten · Satzanfänge</small></a>' : '') +
     (c.terms ? '<a class="ku-tool" href="#/kurs/' + c.id + '?k=begriffe&m=lernen"><span>🧠</span><b>' + kuTL(c) + ' lernen</b><small>' + KB.statusText(c) + '</small></a>' : '') +
@@ -76,7 +77,9 @@ function kuHome(c) {
     return '<div class="card ku-ch' + (done ? " done" : "") + (i === next ? " next" : "") + '"><a class="ku-ch-main" href="#/kurs/' + c.id + '?k=' + ch.id + '"><span class="ku-n">' + (done ? "✓" : i + 1) + '</span><div class="ku-ch-tx"><b>' + ch.ico + ' ' + esc(ch.title) + '</b><span class="t-sub">' + esc(ch.goal) + '</span>' +
       '<span class="ku-st"><span class="' + (r ? "ok" : "") + '">' + (r ? "✓ gelesen" : "○ noch nicht gelesen") + '</span><span>' + p + ' % geübt</span></span>' + progBar(p, p >= MK_DONE ? "g" : "") + '</div></a>' +
       '<div class="ku-ch-acts"><a class="btn sm" href="#/kurs/' + c.id + '?k=' + ch.id + '">📖 Lernen</a><button class="btn sm primary" data-mkstart="' + c.unit(ch.id) + '">' + ICO.play + 'Üben</button></div></div>'; }).join("") + '</div>';
-  return head + (c.noCrash ? go : d != null && d <= 2 ? crash + go : go + crash) + tools + modeSeg("ma") + '<button class="btn lg wide dr-go" data-mkstart="' + c.all + '">' + ICO.play + 'Alles gemischt üben (10 Aufgaben)</button>' + path;
+  // Oben steht genau eine Sache: das Klausurtraining, sonst der Lernplan für heute, sonst das nächste Kapitel
+  const oben = tr ? '<div class="ku-trc">' + trCard(tr) + '</div>' + heute : heute + go;
+  return head + oben + (c.noCrash ? "" : crash) + tools + '<div class="ku-mix">' + modeSeg("ma") + '<button class="btn lg wide dr-go" data-mkstart="' + c.all + '">' + ICO.play + 'Alles gemischt üben (10 Aufgaben)</button></div>' + path;
 }
 
 /* ---------- Kapitel ---------- */
@@ -113,7 +116,7 @@ function kuChapter(c, ch) {
   const pit = '<section class="card ku-sec ku-pit"><h2>⚠️ Typische Fehler in der Klausur</h2><ul>' + ch.pit.map(x => '<li>' + kuMd(x) + '</li>').join("") + '</ul></section>';
   const doneBox = '<div class="card ku-done"><label><input type="checkbox" id="ku_read"' + (read ? " checked" : "") + '> <b>Kapitel gelesen und Beispiele mitgerechnet</b></label><button class="btn primary" data-mkstart="' + c.unit(ch.id) + '">' + ICO.play + 'Jetzt üben</button></div>';
   const nav = '<div class="ck-nav">' + (prev ? '<a class="btn" href="#/kurs/' + c.id + '?k=' + prev.id + '">← ' + esc(prev.short) + '</a>' : '<span></span>') + (next ? '<a class="btn" href="#/kurs/' + c.id + '?k=' + next.id + '">' + esc(next.short) + ' →</a>' : '<a class="btn" href="' + c.exam + '">📝 Probe-Klausur →</a>') + '</div>';
-  return '<a class="backlink" href="#/kurs/' + c.id + '">' + ICO.back + 'Lernkurs ' + esc(c.title) + '</a>' +
+  return '<a class="backlink" href="#/kurs/' + c.id + '">' + ICO.back + 'Lernkurs ' + esc(c.fach) + '</a>' +
     '<div class="ku-chhead"><div class="eyebrow">Kapitel ' + (i + 1) + ' von ' + c.chapters.length + '</div><h1 class="t-large">' + ch.ico + ' ' + esc(ch.title) + '</h1><div class="ku-goal">🎯 ' + esc(ch.goal) + '</div>' +
     '<div class="ku-toc">' + kuMain(ch).map((s, j) => '<a href="#" data-kutoc="' + j + '">' + (j + 1) + '. ' + esc(s.h.replace(/^🔬 /, "")) + '</a>').join("") + (kuMore(ch).length ? '<a href="#" data-kutoc="mehr">📚 Nachschlagen</a>' : '') + (ch.terms ? '<a href="#" data-kutoc="terms">🔤 ' + kuTL(c) + '</a>' : '') + '<a href="#/kurs/' + c.id + '?k=merkblatt">📋 Merkblatt</a></div><button class="btn primary ku-mob" data-mkstart="' + c.unit(ch.id) + '">' + ICO.play + 'Direkt üben (' + p + ' % geübt)</button></div>' +
     '<div class="ku-grid"><div class="ku-main">' + kuMain(ch).map(kuSection).join("") + kuTermSec(c, ch) + pit + kuMoreHtml(ch) + heft + doneBox + nav + '</div><aside class="ku-side">' + practice + vids + ck + '</aside></div>';
@@ -143,19 +146,26 @@ function bindKuLab(el) {
 }
 
 /* ---------- Merkblatt ---------- */
+/** Klausur zu diesem Kurs, wenn sie heute oder morgen ist (dann hakt „Gelesen“ den Schritt im Tagesplan ab) */
+const kuBald = c => { const k = c.klausur_id ? klById(c.klausur_id) : null, d = k ? daysUntil(k.datum) : -1; return k && d >= 0 && d <= 1 && kursZu(k) ? k : null; };
 function kuSheet(c) {
-  return '<div class="ku-noprint"><a class="backlink" href="#/kurs/' + c.id + '">' + ICO.back + 'Lernkurs ' + esc(c.title) + '</a></div>' +
-    '<div class="ku-chhead"><div class="eyebrow">📋 Merkblatt ' + esc(c.fach) + '</div><h1 class="t-large">' + esc(c.title) + ' – alles auf einen Blick</h1><div class="t-sub">' + esc(c.sub) + '</div><div class="ku-noprint" style="margin-top:10px"><button class="btn" id="ku_print">🖨️ Drucken / als PDF sichern</button></div></div>' +
+  const k = kuBald(c), auf = window.innerWidth >= 700 ? " open" : "", terms = c.terms ? c.chapters.flatMap(ch => ch.terms || []) : [], pits = c.chapters.flatMap(ch => ch.pit);
+  const teile = [...c.sheet.map((b, i) => ["sb" + i, b.h]), ...(terms.length ? [["az", kuTL(c) + " A–Z"]] : []), ...(pits.length ? [["pit", "Typische Fehler"]] : [])];
+  const ok = k ? (planFertig("sheet:" + k.id) ? '<button class="btn lg" id="ku_gelesen" disabled>✓ Heute gelesen</button>' : '<button class="btn primary lg" id="ku_gelesen">✓ Gelesen</button>') : "";
+  return '<div class="ku-noprint"><a class="backlink" href="' + (k ? "#/klausur/" + esc(k.id) : "#/kurs/" + c.id) + '">' + ICO.back + (k ? esc(c.fach) : 'Lernkurs ' + esc(c.fach)) + '</a></div>' +
+    '<div class="ku-chhead"><div class="eyebrow">📋 Merkblatt ' + esc(c.fach) + '</div><h1 class="t-large">' + esc(c.title) + ' – alles auf einen Blick</h1><div class="t-sub">' + esc(c.sub) + '</div>' +
+    (teile.length > 3 ? '<div class="ku-toc ku-noprint">' + teile.map(([id, t]) => '<a href="#" data-kusb="' + id + '">' + esc(t) + '</a>').join("") + '</div>' : '') + '<div class="ku-noprint" style="margin-top:10px"><button class="btn" id="ku_print">🖨️ Drucken / als PDF sichern</button></div></div>' +
     (c.matrix ? '<section class="card ku-sec"><h2>Die drei Bewegungsarten</h2>' + c.matrix() + '</section>' : '') +
     (c.sheetFigs ? '<section class="card ku-sec"><h2>Die wichtigsten Skizzen</h2><div class="ku-sfigs">' + c.sheetFigs.map(x => '<div class="ku-fig ku-ill">' + x + '</div>').join("") + '</div></section>' : '') +
-    '<div class="ku-sheet">' + c.sheet.map(b => '<section class="card ku-sb"><h2>' + esc(b.h) + '</h2><table class="ku-st">' + b.rows.map(r => '<tr><th>' + esc(r[0]) + '</th><td>' + esc(r[1]) + '</td></tr>').join("") + '</table></section>').join("") + '</div>' +
-    (c.terms ? '<section class="card ku-sec"><h2>🔤 ' + kuTL(c) + ' A–Z</h2><div class="ku-az">' + c.chapters.flatMap(ch => ch.terms || []).slice().sort((x, y) => x[0].localeCompare(y[0], "de")).map(t => '<div><b>' + esc(t[0]) + '</b> – ' + esc(t[1]) + '</div>').join("") + '</div></section>' : '') +
-    '<section class="card ku-sec"><h2>Typische Fehler – vorher abhaken</h2><ul class="ku-pitall">' + c.chapters.flatMap(ch => ch.pit).map(x => '<li>' + kuMd(x) + '</li>').join("") + '</ul></section>';
+    '<div class="ku-sheet">' + c.sheet.map((b, i) => '<section class="card ku-sb" id="ku_sb' + i + '"><h2>' + esc(b.h) + '</h2><table class="ku-st">' + b.rows.map(r => '<tr><th>' + esc(r[0]) + '</th><td>' + esc(r[1]) + '</td></tr>').join("") + '</table></section>').join("") + '</div>' +
+    (terms.length ? '<details class="card ku-sec ku-zu" id="ku_az"' + auf + '><summary><h2>🔤 ' + kuTL(c) + ' A–Z</h2><span class="t-sub">' + terms.length + '</span></summary><div class="ku-az">' + terms.slice().sort((x, y) => x[0].localeCompare(y[0], "de")).map(t => '<div><b>' + esc(t[0]) + '</b> – ' + esc(t[1]) + '</div>').join("") + '</div></details>' : '') +
+    (pits.length ? '<details class="card ku-sec ku-zu" id="ku_pit"' + auf + '><summary><h2>⚠️ Typische Fehler</h2><span class="t-sub">' + pits.length + '</span></summary><ul class="ku-pitall">' + pits.map(x => '<li>' + kuMd(x) + '</li>').join("") + '</ul></details>' : '') +
+    (ok ? '<div class="ku-noprint ku-gel">' + ok + '</div>' : '');
 }
 /* ---------- Videos ---------- */
 function kuVideos(c) {
   const seen = videoSeen(); const all = c.chapters.flatMap(ch => ch.vids);
-  return '<a class="backlink" href="#/kurs/' + c.id + '">' + ICO.back + 'Lernkurs ' + esc(c.title) + '</a>' + pageHead("🎬 Videos: " + c.title, { sub: all.filter(v => seen[v.id]).length + " von " + all.length + " gesehen · antippen öffnet YouTube, danach abhaken" }) +
+  return '<a class="backlink" href="#/kurs/' + c.id + '">' + ICO.back + 'Lernkurs ' + esc(c.fach) + '</a>' + pageHead("🎬 Videos", { eyebrow: esc(c.title), sub: all.filter(v => seen[v.id]).length + " von " + all.length + " gesehen · antippen öffnet YouTube, danach abhaken" }) +
     c.chapters.map((ch, i) => '<div class="card vid-set"><div class="km-row-h"><h2 style="margin:0">' + (i + 1) + '. ' + ch.ico + ' ' + esc(ch.short) + '</h2><a class="btn sm" href="#/kurs/' + c.id + '?k=' + ch.id + '">Kapitel</a></div><div class="vid-list">' +
       ch.vids.map((v, j) => '<div class="vid' + (seen[v.id] ? " seen" : "") + '"><a class="vid-a" href="https://www.youtube.com/watch?v=' + esc(v.id) + '" target="_blank" rel="noopener"><img loading="lazy" onerror="this.remove()" src="https://i.ytimg.com/vi/' + esc(v.id) + '/mqdefault.jpg" alt=""><span class="vid-t"><span class="vid-n">' + (j + 1) + '</span>' + esc(v.t) + '</span></a><button class="vid-chk" data-vid="' + esc(v.id) + '" aria-label="Gesehen">' + (seen[v.id] ? "✓" : "") + '</button></div>').join("") + '</div></div>').join("");
 }
@@ -170,14 +180,16 @@ async function crSave(cid, ch, r, n) { const all = Object.assign({}, setting("ku
   m[ch] = { r: Math.max(r, old ? old.r : 0), n, d: todayISO() }; all[cid] = m; await setSetting("kurs_crash", all); }
 const crSecs = ch => ch.sec.filter(s => !s.lab && !s.mehr);
 const crMin = ch => Math.round(crSecs(ch).length * 1.5) + 9;
+const crRest = c => { const st = crState(c); return c.chapters.filter(x => !st[x.id]).reduce((a, x) => a + crMin(x), 0) + 20; };   // offene Blöcke + Probe-Klausur
+const crDauer = m => m < 100 ? "ca. " + Math.round(m / 10) * 10 + " Min." : "ca. " + String(Math.round(m / 30) / 2).replace(".", ",") + " Std.";
 function crView(c) {
   const s = ROUTE.query.s; const ch = s && c.chapters.find(x => x.id === s);
   if (ch) return crCard(c, ch, Math.max(0, +ROUTE.query.p || 0));
-  const st = crState(c); const i0 = c.chapters.findIndex(x => !st[x.id]); const left = c.chapters.filter(x => !st[x.id]).reduce((a, x) => a + crMin(x), 0) + 20;
+  const st = crState(c); const i0 = c.chapters.findIndex(x => !st[x.id]);
   const next = i0 >= 0 ? c.chapters[i0] : null;
-  return '<a class="backlink" href="#/kurs/' + c.id + '">' + ICO.back + 'Lernkurs ' + esc(c.title) + '</a>' +
-    '<div class="ku-chhead"><div class="eyebrow">🚀 Crashkurs ' + esc(c.fach) + '</div><h1 class="t-large">Alles an einem Abend</h1><div class="ku-goal">So läuft es: <b>Input</b> (kurze Karten mit Formel, Graph und Beispiel – Beispiel erst selbst probieren) → <b>Merke-Karte</b> → sofort <b>8 Aufgaben</b> zum Abfragen. Das ' + c.chapters.length + '-mal, dann die <b>Probe-Klausur</b>. Du kannst jederzeit Pause machen – der Stand bleibt gespeichert.</div></div>' +
-    '<div class="card ku-go"><div><span class="km-rec">' + (next ? "Noch ca. " + left + " Min." : "Fertig 💪") + '</span><b>' + (next ? "Block " + (i0 + 1) + ": " + esc(next.title) : "Jetzt die Probe-Klausur") + '</b><span class="t-sub">' + (next ? "Leg Papier, Stift und Taschenrechner bereit." : "13 Aufgaben ohne Hilfe, mit Note – wie morgen.") + '</span></div>' +
+  return '<a class="backlink" href="#/kurs/' + c.id + '">' + ICO.back + 'Lernkurs ' + esc(c.fach) + '</a>' +
+    '<div class="ku-chhead"><div class="eyebrow">🚀 Crashkurs ' + esc(c.fach) + '</div><h1 class="t-large">Alles einmal durch</h1><div class="ku-goal">So läuft es: <b>Input</b> (kurze Karten mit Formel, Graph und Beispiel – Beispiel erst selbst probieren) → <b>Merke-Karte</b> → sofort <b>8 Aufgaben</b> zum Abfragen. Das ' + c.chapters.length + '-mal, dann die <b>Probe-Klausur</b>. Du kannst jederzeit Pause machen – der Stand bleibt gespeichert.</div></div>' +
+    '<div class="card ku-go"><div><span class="km-rec">' + (next ? "Noch " + crDauer(crRest(c)) : "Fertig 💪") + '</span><b>' + (next ? "Block " + (i0 + 1) + ": " + esc(next.title) : "Jetzt die Probe-Klausur") + '</b><span class="t-sub">' + (next ? "Leg Papier, Stift und Taschenrechner bereit." : "13 Aufgaben ohne Hilfe, mit Note – wie morgen.") + '</span></div>' +
     (next ? '<a class="btn primary lg" id="cr_go" href="#/kurs/' + c.id + '?k=crash&s=' + next.id + '&p=0">' + ICO.play + (Object.keys(st).length ? "Weitermachen" : "Los geht's") + '</a>' : '<a class="btn primary lg" href="' + c.exam + '">📝 Probe-Klausur</a>') + '</div>' +
     '<div class="ku-path">' + c.chapters.map((x, i) => { const r = st[x.id]; const pc = r ? Math.round(r.r / r.n * 100) : null;
       return '<div class="card ku-ch' + (r ? " done" : "") + (i === i0 ? " next" : "") + '"><a class="ku-ch-main" href="#/kurs/' + c.id + '?k=crash&s=' + x.id + '&p=0"><span class="ku-n">' + (r ? "✓" : i + 1) + '</span><div class="ku-ch-tx"><b>' + x.ico + ' ' + esc(x.title) + '</b><span class="t-sub">' + (r ? r.r + " von " + r.n + " richtig" + (pc < 60 ? " – lieber nochmal abfragen" : "") : "ca. " + crMin(x) + " Min. · " + crSecs(x).length + " Input-Karten + 8 Aufgaben") + '</span></div></a>' +
@@ -214,10 +226,8 @@ function kuTermSec(c, ch) {
     '<div class="ku-tbtns"><a class="btn primary" href="#/kurs/' + c.id + '?k=begriffe&m=lernen&ch=' + ch.id + '">🧠 ' + kuTL(c) + ' lernen (Päckchen)</a><button class="btn" data-mkstart="ku:' + c.id + ':beg-' + ch.id + '">🔤 nur eintippen</button></div><p class="t-sub" style="margin:8px 0 0">' + KB.statusText(c, ch.id) + '</p></section>';
 }
 function kuTerms(c) {
-  const all = c.chapters.flatMap(ch => (ch.terms || []).map(t => [t[0], t[1], ch]));
-  const p = MK.progressKeys(c.chapters.map(ch => c.termKey(ch.id)), mkStats());
-  return '<a class="backlink" href="#/kurs/' + c.id + '">' + ICO.back + 'Lernkurs ' + esc(c.title) + '</a>' + pageHead("🔤 " + kuTL(c) + ": " + c.title, { sub: all.length + " Begriffe · " + p + " % sicher · Erklärung lesen → Begriff eintippen. Groß/klein und Umlaute sind egal, ein kleiner Tippfehler wird verziehen." }) +
-    '<a class="btn primary lg wide dr-go" href="#/kurs/' + c.id + '?k=begriffe&m=lernen">🧠 ' + kuTL(c) + ' lernen: nächstes Päckchen</a><p class="t-sub" style="margin:8px 0 14px">' + KB.statusText(c) + ' · Päckchen mit höchstens 8 Begriffen: erst erkennen, dann mit Hilfe eintippen, dann ohne. Falsches kommt in derselben Runde wieder.</p>' +
+  return '<a class="backlink" href="#/kurs/' + c.id + '">' + ICO.back + 'Lernkurs ' + esc(c.fach) + '</a>' + pageHead("🔤 " + kuTL(c), { eyebrow: esc(c.title), sub: KB.statusText(c) }) +
+    '<a class="btn primary lg wide dr-go" href="#/kurs/' + c.id + '?k=begriffe&m=lernen">🧠 ' + kuTL(c) + ' lernen: nächstes Päckchen</a><p class="t-sub" style="margin:8px 0 14px">Höchstens 8 auf einmal: erst erkennen, dann eintippen. Groß/klein und kleine Tippfehler sind egal.</p>' +
     '<button class="btn lg wide dr-go" data-mkstart="ku:' + c.id + ':begriffe">' + ICO.play + 'Gemischt abfragen: 10 eintippen</button>' + modeSeg("ma") + '<p class="t-sub" style="margin:-6px 0 14px">Leicht = mit Anfangsbuchstabe und Länge als Hilfe.</p>' +
     '<h2 class="t-sub" style="margin:4px 0 8px">Weitere Lernmodi</h2>' + KB.tools(c) +
     c.chapters.filter(ch => ch.terms).map((ch, i) => '<div class="card ku-sec"><div class="km-row-h"><h2 style="margin:0">' + ch.ico + ' ' + esc(ch.short) + '</h2><span style="display:flex;gap:6px"><a class="btn sm primary" href="#/kurs/' + c.id + '?k=begriffe&m=lernen&ch=' + ch.id + '">🧠 Lernen</a><a class="btn sm" href="#/kurs/' + c.id + '?k=begriffe&m=karten&ch=' + ch.id + '">🃏 Karten</a><button class="btn sm" data-mkstart="ku:' + c.id + ':beg-' + ch.id + '">▶ eintippen</button></span></div><div class="ku-tw"><table class="ku-tbl ku-gl">' +
@@ -327,7 +337,7 @@ function bindKuDrill(el) {
 }
 function bindKurs() {
   const c = kursById(ROUTE.sub || ""); if (!c) return;
-  bindModeSeg(); bindVideos(); KB.bind(c);
+  bindModeSeg(); bindVideos(); KB.bind(c); trRundeBind();
   if (ROUTE.query.k === "crash" && ROUTE.query.s) document.body.classList.add("focus");
   document.querySelectorAll("[data-mkstart]").forEach(b => b.onclick = () => mkStart(b.dataset.mkstart));
   document.querySelectorAll(".ku-lab").forEach(el => (JSON.parse(el.dataset.lab).type === "mag" ? bindMagLab : bindKuLab)(el));
@@ -340,5 +350,7 @@ function bindKurs() {
   });
   document.querySelectorAll("[data-kutoc]").forEach(a => a.onclick = ev => { ev.preventDefault(); const s = a.dataset.kutoc === "terms" ? document.querySelector(".ku-terms") : a.dataset.kutoc === "mehr" ? document.querySelector(".ku-mehr") : document.querySelectorAll(".ku-main > .ku-sec")[+a.dataset.kutoc]; if (s && s.tagName === "DETAILS") s.open = true; if (s) s.scrollIntoView({ behavior: "smooth", block: "start" }); });
   const rd = document.getElementById("ku_read"); if (rd) rd.onchange = async () => { const m = Object.assign({}, kursRead()); const key = c.id + ":" + ROUTE.query.k; if (rd.checked) { m[key] = todayISO(); addXP(10); } else delete m[key]; await setSetting("kurs_gelesen", m); if (rd.checked) toast("✓ Kapitel gelesen – jetzt üben!"); };
-  const pr = document.getElementById("ku_print"); if (pr) pr.onclick = () => window.print();
+  const pr = document.getElementById("ku_print"); if (pr) pr.onclick = () => { document.querySelectorAll(".ku-zu").forEach(d => d.open = true); window.print(); };
+  document.querySelectorAll("[data-kusb]").forEach(a => a.onclick = e => { e.preventDefault(); const x = document.getElementById("ku_" + a.dataset.kusb); if (!x) return; if (x.tagName === "DETAILS") x.open = true; x.scrollIntoView({ behavior: "smooth", block: "start" }); });
+  const gel = document.getElementById("ku_gelesen"), k = kuBald(c); if (gel && k) gel.onclick = async () => { gel.disabled = true; await planSetzen("sheet:" + k.id, "fertig"); toast("✓ Merkblatt gelesen"); location.hash = "#/dashboard"; };
 }

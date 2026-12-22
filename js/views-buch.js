@@ -15,9 +15,12 @@ let BKS = null;                          // Zustand des geöffneten Buchs
 const bkEnc = x => encodeURIComponent(JSON.stringify(x));
 
 /* ---------- kleine Bausteine ---------- */
+/** Zeilen; steht „(a) … (b) … (c) …“ in einer Zeile, bekommt jede Teilaufgabe ihre eigene */
+const bkTeile = t => String(t || "").split("\n").flatMap(l => { const m = [...l.matchAll(/(^|\s)\(([a-h])\)\s/g)];
+  return m.length > 1 && m.every((x, i) => !i || x[2].charCodeAt(0) === m[i - 1][2].charCodeAt(0) + 1) ? l.split(/\s+(?=\([a-h]\)\s)/) : [l]; });
 /** Aufgabentext: Zeilen „(a) …“ werden zu eingerückten Teilaufgaben */
 function bkQ(t) {
-  return String(t || "").split("\n").map(l => { const m = l.match(/^\s*\(?([a-h]|[1-9])\)\s+(.*)$/);
+  return bkTeile(t).map(l => { const m = l.match(/^\s*\(?([a-h]|[1-9])\)\s+(.*)$/);
     return m ? '<div class="bk-sub"><b>' + esc(m[1]) + ')</b><span>' + kuMd(m[2]) + '</span></div>' : (l.trim() ? '<div class="bk-line">' + kuMd(l) + '</div>' : ""); }).join("");
 }
 const bkTbl = t => '<div class="ku-tw"><table class="ku-tbl"><tr>' + t[0].map(x => '<th>' + kuMd(x) + '</th>').join("") + '</tr>' + t.slice(1).map(r => '<tr>' + r.map((x, j) => j ? '<td>' + kuMd(x) + '</td>' : '<th>' + kuMd(x) + '</th>').join("") + '</tr>').join("") + '</table></div>';
@@ -35,7 +38,7 @@ function bkExHtml(s, mode, solFigs) {
     '<div class="bk-exb"><button type="button" class="btn sm primary" data-bkstep>Nächster Schritt</button><button type="button" class="btn sm" data-bkall>Ganze Lösung</button></div></div>';
   const hints = (s.tip ? ["💡 " + s.tip] : []).concat(steps);
   return '<div class="bk-ex" data-bkex="task">' + hints.map(x => '<div class="bk-hint" hidden data-bkh>' + kuMd(x) + '</div>').join("") + sol +
-    '<div class="bk-exb">' + (hints.length ? '<button type="button" class="btn sm" data-bkstep>💡 Hinweis zeigen</button>' : '') + '<button type="button" class="btn sm primary" data-bkall>Lösung zeigen</button></div></div>';
+    '<div class="bk-exb">' + (hints.length ? '<button type="button" class="btn sm primary" data-bkstep>💡 Hinweis zeigen</button>' : '') + '<button type="button" class="btn sm" data-bkall>Lösung zeigen</button></div></div>';
 }
 
 /** Teile einer Erklärung als einzelne Blöcke (Überschrift bleibt beim ersten) */
@@ -137,7 +140,7 @@ function bkProbeBlocks(c) {
   const card = (href, ico, t, sub) => '<a class="bk-pc" href="' + href + '"><span>' + ico + '</span><div><b>' + t + '</b><small>' + sub + '</small></div></a>';
   return ['<div class="bk-ahead"><small>Anhang</small><h2>📝 Probe</h2><p>Zum Schluss: unter Klausurbedingungen testen.</p></div>' +
     card(c.exam, "📝", "Probe-Klausur in der App", "ohne Hilfe, mit Note") + card(c.blitz, "⚡", "Blitz", "60 Sekunden quer durch alle Kapitel") +
-    (c.noCrash ? "" : card("#/kurs/" + c.id + "?k=crash", "🚀", "Crashkurs", "alles an einem Abend: Input, dann Abfrage")) +
+    (c.noCrash ? "" : card("#/kurs/" + c.id + "?k=crash", "🚀", "Crashkurs", "alles einmal durch: Input, dann Abfrage")) +
     (kl && c.items ? card("#/klausur/" + kl.id + "?tab=checkliste", "✅", "Checkliste", "Lehrer-Liste abhaken") : "") +
     (errs ? card("#/fehler?fach=" + encodeURIComponent(c.fach), "📕", "Fehlerheft", plural(errs, "Fehler", "Fehler") + " üben") : "")];
 }
@@ -153,7 +156,7 @@ function bkParts(c) {
 
 /* ---------- Wo geht es weiter? (Lernplan heute, ungelesene Kapitel) ---------- */
 function bkTodayCh(c) {
-  const pl = c.plan || [], t = todayISO(); const day = pl.find(p => p.d === t) || pl.find(p => p.d > t) || pl[pl.length - 1];
+  const pl = kursPlan(c), t = todayISO(); const day = pl.find(p => p.d === t) || pl.find(p => p.d > t) || pl[pl.length - 1];
   const ids = day ? day.tasks.map(x => x.ch || x.unit).filter(Boolean).map(x => String(x).replace(/^beg-/, "")).filter(id => c.chapters.some(ch => ch.id === id)) : [];
   return ids[0] || null;
 }
@@ -168,18 +171,19 @@ function kmBuchMenu(k, c) {
   const rd = kursRead(), B = p => "#/buch/" + c.id + "?p=" + encodeURIComponent(p);
   const gel = c.chapters.filter(ch => rd[c.id + ":" + ch.id]).length; const seen = videoSeen(), vids = c.chapters.flatMap(ch => ch.vids), vs = vids.filter(v => seen[v.id]).length;
   const nTerms = c.chapters.reduce((a, ch) => a + (ch.terms || []).length, 0), nTasks = c.chapters.reduce((a, ch) => a + BK.splitChapter(ch).aufg.filter(x => !BK.isFigureOnly(x.s)).length, 0);
-  const errs = typeof fehlerOf === "function" ? fehlerOf(c.fach).length : 0; const pl = c.plan || [], t = todayISO(), day = pl.find(p => p.d === t) || pl.find(p => p.d > t);
+  const errs = typeof fehlerOf === "function" ? fehlerOf(c.fach).length : 0; const pl = kursPlan(c), t = todayISO(), day = pl.find(p => p.d === t) || pl.find(p => p.d > t);
   const opt = (href, ico, title, sub, bar, cls) => '<a class="bkm-opt' + (cls ? " " + cls : "") + '" href="' + href + '"><span class="bkm-ico">' + ico + '</span><b>' + title + '</b><span class="t-sub">' + sub + '</span>' + (bar != null ? '<span class="bkm-bar"><i style="width:' + bar + '%"></i></span>' : '') + '</a>';
   const today = day ? '<div class="card bkm-today"><div class="km-row-h"><b>📅 Lernplan ' + (day.d === t ? "heute" : fmtDL(day.d)) + ': ' + esc(day.title) + '</b></div><ul class="ku-tasks">' + day.tasks.map(x => bkTask(c, x)).join("") + '</ul></div>' : "";
+  const oben = daysUntil(k.datum) <= 1 && kursZu(k) === c && (c.sheet || []).length;   // Merkblatt steht dann schon in der Liste darüber (kmNebenbei)
   const tr = typeof trCard === "function" ? trCard(c) : "";   // Klausurtraining: wenige, ausgewählte Aufgaben auf eigenen Seiten
-  return tr + (tr ? "" : today) + '<div class="bkm-q"><h2>' + (tr ? 'Nachlesen und mehr üben' : 'Was möchte ich üben?') + '</h2><div class="t-sub">' + (tr ? 'Das Buch mit allen Erklärungen und allen Aufgaben, dazu Begriffe und Videos.' : 'Alles steckt in einem Buch. Such dir aus, womit du anfängst.') + '</div></div>' +
+  return tr + (tr ? "" : today) + kmNebenbei(k) + '<div class="bkm-q"><h2>' + (tr ? 'Nachlesen und mehr üben' : 'Was möchte ich üben?') + '</h2><div class="t-sub">' + (tr ? 'Das Buch mit allen Erklärungen und allen Aufgaben, dazu Begriffe und Videos.' : 'Alles steckt in einem Buch. Such dir aus, womit du anfängst.') + '</div></div>' +
     '<div class="bkm-opts">' +
     opt(B("lesen"), "📖", "Erklärungen lesen", gel + " von " + c.chapters.length + " Kapiteln gelesen", Math.round(gel / c.chapters.length * 100), tr ? "" : "main") +
     opt(B("papier"), "🗂️", tr ? "Alle Aufgaben im Buch" : "Rechnen auf Papier", plural(nTasks, "Aufgabe", "Aufgaben") + " mit Hinweis und Lösung zum Aufdecken", null) +
     opt(B("geraet"), "📱", "Am Gerät rechnen", "Zufällige Aufgaben, sofort kontrolliert", null) +
     opt(B("begriffe"), "🔤", kuTL(c), plural(nTerms, "Begriff", "Begriffe") + " lesen und eintippen", null) +
     (vids.length ? opt(B("videos"), "🎬", "Videos ansehen", vs + " von " + vids.length + " gesehen", Math.round(vs / vids.length * 100)) : "") +
-    opt(B("merkblatt"), "📋", "Merkblatt", "alles auf einen Blick", null) +
+    (oben ? "" : opt(B("merkblatt"), "📋", "Merkblatt", "alles auf einen Blick", null)) +
     opt(B("probe"), "📝", "Probe", "Probe-Klausur, Blitz, Crashkurs", null) +
     (c.items ? opt("#/klausur/" + esc(k.id) + "?tab=checkliste", "✅", "Checkliste", "Lehrer-Liste abhaken", null) : "") +
     (errs ? opt("#/fehler?fach=" + encodeURIComponent(c.fach), "📕", "Fehlerheft", plural(errs, "Fehler", "Fehler") + " üben", null) : "") +
@@ -204,9 +208,9 @@ V.buch = () => {
 
 /* ----- Titelseite und Inhaltsverzeichnis ----- */
 function bkCover() {
-  const S = BKS, c = S.c, rd = kursRead(); const gel = c.chapters.filter(ch => rd[c.id + ":" + ch.id]).length; const d = c.datum ? daysUntil(c.datum) : null;
+  const S = BKS, c = S.c, rd = kursRead(); const gel = c.chapters.filter(ch => rd[c.id + ":" + ch.id]).length; const dat = kursDatum(c), d = dat ? daysUntil(dat) : null;
   const nT = c.chapters.reduce((a, ch) => a + BK.splitChapter(ch).aufg.filter(x => !BK.isFigureOnly(x.s)).length, 0), nB = c.chapters.reduce((a, ch) => a + (ch.terms || []).length, 0);
-  return '<div class="bk-cover"><div class="bk-cv-fach">' + esc(c.fach) + (c.datum ? ' · Klausur ' + esc(fmtDL(c.datum)) : '') + '</div><h1>' + esc(c.title) + '</h1><div class="bk-cv-sub">' + esc(c.sub) + '</div>' +
+  return '<div class="bk-cover"><div class="bk-cv-fach">' + esc(c.fach) + (dat ? ' · Klausur ' + esc(fmtDL(dat)) : '') + '</div><h1>' + esc(c.title) + '</h1><div class="bk-cv-sub">' + esc(c.sub) + '</div>' +
     (d != null && d >= 0 ? '<div class="bk-cv-days"><b>' + (d === 0 ? "heute" : d) + '</b><span>' + (d === 0 ? "Klausur" : (d === 1 ? "Tag" : "Tage") + " bis zur Klausur") + '</span></div>' : '') +
     '<div class="bk-cv-stats"><div><b>' + gel + '/' + c.chapters.length + '</b>Kapitel gelesen</div><div><b>' + nT + '</b>Aufgaben</div><div><b>' + nB + '</b>' + esc(kuTL(c)) + '</div></div>' +
     '<div class="bk-cv-go"><button type="button" class="btn primary" data-bkgo="lesen">📖 Weiterlesen</button><button type="button" class="btn" data-bkgo="papier">✏️ Aufgaben</button></div></div>';
@@ -307,8 +311,10 @@ function bkBind(sp) {
   sp.querySelectorAll("[data-mkstart]").forEach(b => b.onclick = () => mkStart(b.dataset.mkstart));
   sp.querySelectorAll("[data-bkex]").forEach(ex => {
     const hs = [...ex.querySelectorAll("[data-bkh]")], sol = ex.querySelector(".bk-sol"), bs = ex.querySelector("[data-bkstep]"), ba = ex.querySelector("[data-bkall]"), bsp = ex.dataset.bkex === "bsp";
-    const done = () => { hs.forEach(x => x.hidden = false); sol.hidden = false; ex.querySelector(".bk-exb").remove(); };
-    if (bs) bs.onclick = () => { const n = hs.find(x => x.hidden); if (n) n.hidden = false; if (!hs.some(x => x.hidden)) { if (bsp) done(); else { bs.disabled = true; bs.textContent = "Alle Hinweise gezeigt"; } } };
+    const zeig = x => { if (x && x.scrollIntoView) x.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, leiste = () => ex.querySelector(".bk-exb");
+    // Beispiel: „Ganze Lösung“ zeigt alles. Aufgabe: „Lösung zeigen“ zeigt nur die Lösung, die Hinweise bleiben einzeln aufklappbar.
+    const done = () => { if (bsp) { hs.forEach(x => x.hidden = false); leiste().remove(); } else { ba.remove(); if (!bs || bs.disabled) leiste().remove(); } sol.hidden = false; zeig(sol); };
+    if (bs) bs.onclick = () => { const n = hs.find(x => x.hidden); if (n) n.hidden = false; if (hs.some(x => x.hidden)) return zeig(n); if (bsp) return done(); if (sol.hidden) { bs.disabled = true; bs.textContent = "Alle Hinweise gezeigt"; } else leiste().remove(); zeig(n); };
     if (ba) ba.onclick = done;
   });
   sp.querySelectorAll("[data-vid]").forEach(b => b.onclick = async () => { const id = b.dataset.vid, m = Object.assign({}, videoSeen()), was = !!m[id]; if (was) delete m[id]; else m[id] = todayISO(); await setSetting("videos_gesehen", m); if (!was) addXP(5); bkSync(sp); });
@@ -403,12 +409,12 @@ function bindBuch() {
   const dr = q("#bk_drawer"), closeDr = () => dr.classList.remove("open");
   q("#bk_toc").onclick = () => { const b = q("#bk_dbody"); b.innerHTML = bkToc(); bkBindGo(b); dr.classList.add("open"); };
   root.querySelectorAll("[data-bkclose]").forEach(b => b.onclick = closeDr);
-  document.onkeydown = e => { if (/INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || "") && e.target.type !== "range") return; if (e.key === "ArrowRight") bkTurn(1); else if (e.key === "ArrowLeft") bkTurn(-1); else if (e.key === "Escape") closeDr(); };
+  document.onkeydown = e => { if (!tasteFrei(e) || /INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || "") && e.target.type !== "range") return; if (e.key === "ArrowRight") bkTurn(1); else if (e.key === "ArrowLeft") bkTurn(-1); else if (e.key === "Escape") closeDr(); };
   let sx = 0, sy = 0, ok = false; const desk = q(".bk-desk");
   desk.ontouchstart = e => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; ok = e.touches.length === 1 && !e.target.closest("input,textarea,select,.ku-tw,.ku-fig,svg"); };
   desk.ontouchend = e => { if (!ok) return; const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy; if (Math.abs(dx) > 70 && Math.abs(dy) < 50) bkTurn(dx < 0 ? 1 : -1); };
   const anchor = ROUTE.query.p; let pos = saved && saved.pid ? saved : { pid: "inhalt" };
   bkLayout(pos);
-  if (anchor) { bkGo(anchor); history.replaceState(null, "", location.pathname + location.search + "#/buch/" + encodeURIComponent(c.id)); }
+  if (anchor) { bkGo(anchor); history.replaceState(null, "", location.pathname + location.search + "#/buch/" + encodeURIComponent(c.id) + (ROUTE.query.z ? "?z=" + encodeURIComponent(ROUTE.query.z) : "")); }   // z: Weg zurück zur Trainings-Aufgabe
   if (!window.__bkResizeBound) { window.__bkResizeBound = true; window.addEventListener("resize", debounce(() => { const s = BKS; if (!s || !s.root.isConnected) return; bkLayout(bkPosOf(s.page)); }, 250)); }
 }

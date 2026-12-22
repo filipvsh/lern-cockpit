@@ -10,12 +10,10 @@
 let DRL = null;          // laufende Runde
 let DRC = null;          // laufende Tabellen-Challenge
 let DRT = null;          // laufende Probe-Arbeit
-let DRL_SAVE = null;
 let DRL_AUTO = null;
 const drillStats = t => ((setting("drill", {}) || {})[t]) || {};
 function drillSave(t, stats) {
-  const all = Object.assign({}, setting("drill", {}) || {}); all[t] = stats; STATE.settings.drill = all;   // sofort lokal
-  clearTimeout(DRL_SAVE); DRL_SAVE = setTimeout(() => setSetting("drill", all), 1200);
+  const all = Object.assign({}, setting("drill", {}) || {}); all[t] = stats; setSetting("drill", all, 1200);
 }
 const drillTopic = () => DRILL.TOPICS.find(t => t.id === decodeURIComponent(ROUTE.sub || ""));
 
@@ -205,10 +203,10 @@ function bindRun() {
   const inp = q("dr_in");
   if (inp) {
     inp.oninput = () => {
-      ui.given = inp.value; const c = q("dr_check"); if (c) c.disabled = !inp.value.trim();
+      ui.given = inp.value; clearTimeout(DRL_AUTO); const c = q("dr_check"); if (c) c.disabled = !inp.value.trim();
       // Auto-Erkennung: genau richtig → prüfen und nach kurzem Grün weiter
       const v = it.fmt === "ending" ? inp.value.trim().replace(/^-/, "") : inp.value;
-      if (setting("auto_weiter", true) !== false && v.trim() && DRILL.check(v, it.answer, it) === "ok") { clearTimeout(DRL_AUTO); DRL_AUTO = setTimeout(() => { if (DRL !== R || R.ui !== ui || ui.checked) return; drillCheck(); if (ui.ok) setTimeout(() => { if (DRL === R && R.ui === ui && ui.checked) drillNext(); }, 650); }, 250); }
+      if (setting("auto_weiter", true) !== false && v.trim() && DRILL.check(v, it.answer, it) === "ok") { DRL_AUTO = setTimeout(() => { if (DRL !== R || R.ui !== ui || ui.checked) return; drillCheck(); if (ui.ok) setTimeout(() => { if (DRL === R && R.ui === ui && ui.checked) drillNext(); }, 650); }, 250); }
     };
     inp.onkeydown = e => { if (e.key === "Enter" && inp.value.trim()) { e.preventDefault(); drillCheck(); } };
     if (!ui.checked) setTimeout(() => inp.focus(), 30);
@@ -230,9 +228,9 @@ function drillCheck() {
   else if (R.fehler && !ui.tip) fehlerResolve("drill", it.key);
   route();
 }
-async function drillNext() {
-  const R = DRL; R.i++; R.ui = {};
-  if (R.i >= R.items.length) { R.done = true; R.xp = 5 + R.right; clearTimeout(DRL_SAVE); await setSetting("drill", setting("drill", {})); addXP(R.xp); }
+function drillNext() {
+  const R = DRL; if (R.done) return; R.i++; R.ui = {}; window.scrollTo(0, 0);
+  if (R.i >= R.items.length) { R.done = true; R.xp = 5 + R.right; spJetzt(); addXP(R.xp); }
   route();
 }
 function drillEnd() {
@@ -329,7 +327,7 @@ async function drillGrade() {
   const all = Object.assign({}, setting("drill", {}) || {});
   DRT.items.forEach((it, k) => { all[it.topic] = DRILL.learn(all[it.topic] || {}, it.key, res[k] === "ok"); if (res[k] !== "ok") fehlerAdd({ src: "drill", key: it.key, topic: it.topic, fach: "Französisch", prompt: it.prompt, answer: it.answer, given: DRT.given[k] }); });
   await fehlerFlush();
-  STATE.settings.drill = all; await setSetting("drill", all);
+  await setSetting("drill", all);
   const note = DRILL.grade(pct); const xp = 10 + Math.round(pts);
   const hist = (setting("drill_tests", []) || []).concat([{ d: todayISO(), note, pts, n }]).slice(-20);
   await setSetting("drill_tests", hist);

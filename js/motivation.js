@@ -85,9 +85,10 @@ function badgesSection() {
   const e = earnedBadges();
   return '<div class="card"><h2>Abzeichen <span class="count">' + Object.keys(e).length + '/' + BADGES.length + '</span></h2><div class="bd-grid">' +
     BADGES.map(b => '<div class="bd' + (e[b.id] ? "" : " off") + '" title="' + esc(b.desc) + '"><span class="bd-i">' + b.ico + '</span><b>' + esc(b.name) + '</b><span class="t-sub">' + (e[b.id] ? fmtDL(e[b.id]) : esc(b.desc)) + '</span></div>').join("") + '</div>' +
-    '<div class="mo-goal"><span class="t-sub">Tagesziel</span><div class="seg">' + XP_GOALS.map(([g, l]) => '<button class="' + (xpGoal() === g ? "on" : "") + '" data-xpgoal="' + g + '">' + l + ' · ' + g + ' XP</button>').join("") + '</div></div></div>';
+    '<div class="mo-goal"><span class="t-sub">Tagesziel</span><div class="seg">' + XP_GOALS.map(([g, l]) => '<button class="' + (xpGoal() === g ? "on" : "") + '" data-xpgoal="' + g + '">' + l + '<small>' + g + ' XP</small></button>').join("") + '</div></div></div>';
 }
 function bindMotivation() {
+  bindLessonCards();   // „Serie retten“, „XP holen“
   document.querySelectorAll("[data-xpgoal]").forEach(b => b.onclick = async () => { await setSetting("xp_ziel", +b.dataset.xpgoal); route(); });
 }
 

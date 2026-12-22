@@ -18,9 +18,11 @@ const VIDEO_SETS = [
     { id: "iDoPrgyGeCQ", t: "Potenzfunktionen mit negativen Exponenten (Hyperbeln)" },
     { id: "qdxI7cl49Ps", t: "Funktion verschieben, strecken, spiegeln" }
   ] },
-  { fach: /^Französisch$/, title: "Französisch: Kleidung & Grammatik", videos: [
+  { fach: /^Französisch$/, thema: /vêtement|kleid/i, title: "Französisch: Kleidung", videos: [
     { id: "wzkALirMl9Y", t: "Die Kleidungsstücke (les vêtements)" },
-    { id: "OKHtk9fdbvs", t: "Vocabulaire : les vêtements – über 40 Wörter" },
+    { id: "OKHtk9fdbvs", t: "Vocabulaire : les vêtements – über 40 Wörter" }
+  ] },
+  { fach: /^Französisch$/, title: "Französisch: Grammatik", videos: [
     { id: "Fi4Nr1gFfUo", t: "Angleichung des französischen Adjektivs" },
     { id: "1OKv4KuGZq0", t: "Farbadjektive: wann angleichen, wann nicht" },
     { id: "pjOjyaG7L6U", t: "Stellung der Adjektive" },
@@ -32,7 +34,7 @@ const VIDEO_SETS = [
 const videoSeen = () => setting("videos_gesehen", {}) || {};
 /** Videos zu einer Klausur (Fach + passendes Thema, sonst alle des Fachs) */
 function videosFor(k) {
-  const txt = (k.thema || "") + " " + topicsOfExam(k.id).filter(t => t.status !== "paused").map(t => t.title).join(" ");
+  const txt = (k.thema || "") + " " + topicsOfExam(k.id).filter(t => t.status !== "paused").map(t => t.title).concat(linkedCollections(k).map(c => c.name)).join(" ");
   const db = typeof KD !== "undefined" ? KD.fromSettings(STATE.settings).filter(c => c.klausur_id ? c.klausur_id === k.id : c.fach === k.fach) : [];
   const own = db.map(c => ({ title: c.fach + ": " + c.title, videos: c.chapters.flatMap(ch => ch.vids).filter((v, i, a) => a.findIndex(x => x.id === v.id) === i) })).filter(s => s.videos.length);
   if (own.length) return own;   // Kurs aus der Datenbank: genau seine Videos

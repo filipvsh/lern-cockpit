@@ -105,6 +105,10 @@
     const g = normalize(given);
     const variants = (expectedList || []).map(normalize).filter(Boolean);
     if (!g) return { verdict: "wrong", note: "Keine Antwort", expected: variants[0] || "" };
+    // Mehrere Lösungen auf einmal getippt, so wie sie auf dem Schirm stehen („der Künstler / die Künstlerin“): Jede für sich muss genau stimmen.
+    // Nur bei Wörtern, sonst wäre 4/3 dasselbe wie 3/4
+    const teile = String(given).split(/\s*[;|\/]\s*|,\s+(?![^(]*\))/).map(normalize).filter(Boolean);
+    if (teile.length > 1 && teile.every(t => variants.includes(t) && /\p{L}/u.test(t))) return { verdict: "correct", note: "", expected: variants[0] };
     let best = null;
     const consider = (verdict, v, note) => { const rank = { correct: 3, almost: 2, wrong: 1 }[verdict]; if (!best || rank > best.rank) best = { verdict, matched: v, note, rank }; };
     for (const v of variants) {

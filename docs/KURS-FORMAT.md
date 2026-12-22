@@ -21,7 +21,7 @@ node tools/kurs-hochladen.mjs <kurs.json>     # eintragen + zurücklesen + Check
 | `id` | ja | `a–z 0–9 -`, 2–30 Zeichen, z. B. `sport-ef-k2`. Nie ändern (Lernstand hängt daran). |
 | `fach` | ja | genau wie in der Tabelle `klausuren` (`Sport`, `Englisch`, …) |
 | `klausur_id` | empfohlen | `id` der Zeile in `klausuren` – bindet den Kurs an genau diese Klausur |
-| `datum` | empfohlen | Klausurtag `JJJJ-MM-TT` (muss zu `klausuren.datum` passen) |
+| `datum` | empfohlen | Klausurtag `JJJJ-MM-TT` (muss zu `klausuren.datum` passen; wird die Klausur später in der App verlegt, wandern Lernplan und Trainingstage von selbst mit) |
 | `title`, `sub` | ja | Titel und Unterzeile |
 | `termLabel` | nein | `"Vokabeln"` statt „Fachbegriffe“ (Sprachen) |
 | `training` | nein | **Klausurtraining** (Version 50): wenige, ausgewählte Aufgaben in Blöcken, jede auf ihrer eigenen Seite (`#/training/<id>`). Aufbau unten im Abschnitt „Klausurtraining“. Auf der Klausur-Seite steht es dann ganz oben. |
@@ -130,7 +130,8 @@ Regeln für den Inhalt (Start sofort, Puffertag, andere Klausuren beachten): `do
 
 ## `items` (Checkliste der Lehrkraft, optional)
 
-`[{ "nr": "1", "title": "Wortlaut der Lehrkraft", "area": "Abschnitt", "paper": ["Heft-Aufgabe"] }]`
+`[{ "nr": "1", "title": "Wortlaut der Lehrkraft", "short": "Nullstellen", "area": "Abschnitt", "paper": ["Heft-Aufgabe"] }]`
+`short` (2–4 Wörter, empfohlen) ist der Name des Punkts auf der Checkliste und im Klausurtraining („Übt „Nullstellen“ …“). Ohne ihn steht dort „Punkt 1 vom Zettel“.
 Beim Hochladen entsteht daraus die Checkliste zum Abhaken auf der Klausur-Seite (nur wenn dort noch keine ist).
 
 ## Technik

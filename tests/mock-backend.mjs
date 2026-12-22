@@ -3,7 +3,8 @@
 import { randomUUID } from "node:crypto";
 
 const DAY = 864e5;
-const iso = (d, base = Date.now()) => new Date(base + d * DAY).toISOString().slice(0, 10);
+/** Tag in Ortszeit, wie in der App. Mit toISOString() wäre es zwischen 0 und 1 Uhr noch der Tag davor */
+export const iso = (d, base = Date.now()) => { const x = new Date(base); x.setDate(x.getDate() + d); return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); };
 const NEW_TABLES = ["dokumente", "subjects", "vocab_collections", "topics", "subtopics", "exercises", "learning_events", "training_sessions", "profiles"];
 
 export const PACK_IDS = ["vetements-1809", "vetements-fix-1", "fahrschule-weg", "mathe-potenz-2", "mathe-checkliste", "mathe-1-geschrieben", "klausurplan-2-ef", "physik-kinematik-1", "englisch-archiv", "leichte-woerter", "mathe-potenzfunktionen", "franz-klausur", "klausurnoten-1124", "musique-fr"];
@@ -36,7 +37,7 @@ export class MockBackend {
     this.version = o.version || (this.open ? 5 : 3);
     this.files = {};
     this.push = !!o.push; this.pushCalls = [];                           // Storage: "bucket/pfad" → { type, data }
-    this.offline = false;
+    this.offline = false; this.langsam = 0;    // langsam: so viele ms dauert jede Anfrage
     this.users = { "filip@example.org": { id: "aaaaaaaa-0000-4000-8000-000000000001", password: "geheim123", name: "Filip" } };
     this.log = [];
     // Inhalts-Pakete (js/content-packs.js) gelten als erledigt – außer der Test will sie prüfen ({ packs: true })
@@ -51,6 +52,7 @@ export class MockBackend {
     const req = route.request(); const u = new URL(req.url());
     if (!u.hostname.includes("supabase")) return u.protocol === "file:" ? route.continue() : route.abort();
     if (this.offline) return route.abort("internetdisconnected");
+    if (this.langsam) await new Promise(r => setTimeout(r, this.langsam));
     const method = req.method(); let body = null; try { body = JSON.parse(req.postData() || "null"); } catch (e) {}
     const auth = (req.headers()["authorization"] || "").replace("Bearer ", "");
     const me = this.user(auth) || (this.open ? Object.values(this.users)[0] : null);
@@ -97,8 +99,10 @@ export class MockBackend {
     if (!this.db[table] || (!this.engine && NEW_TABLES.includes(table))) return json(404, { code: "PGRST205", message: "Could not find the table" });
     if (NEW_TABLES.includes(table) && !me) return json(401, { code: "42501", message: "permission denied" });
     let rows = this.db[table];
-    const filters = [...u.searchParams.entries()].filter(([k]) => !["select", "order", "limit", "on_conflict", "or"].includes(k));
-    const match = r => filters.every(([k, v]) => {
+    const filters = [...u.searchParams.entries()].filter(([k]) => !["select", "order", "limit", "offset", "on_conflict", "or"].includes(k));
+    const oder = ((u.searchParams.get("or") || "").slice(1, -1).match(/[^,()]+(?:\([^)]*\))?/g) || []).map(t => [t.slice(0, t.indexOf(".")), t.slice(t.indexOf(".") + 1)]);
+    const match = r => filters.every(f => passt(r, f)) && (!oder.length || oder.some(f => passt(r, f)));
+    const passt = (r, [k, v]) => {
       const [op, ...rest] = v.split("."); const arg = rest.join(".");
       const val = r[k];
       if (op === "eq") return String(val) === decodeURIComponent(arg);
@@ -107,11 +111,11 @@ export class MockBackend {
       if (op === "lte") return val != null && String(val) <= arg;
       if (op === "is") return arg === "null" ? val == null : true;
       return true;
-    });
+    };
     if (method === "GET") {
       let out = rows.filter(match);
       const range = req.headers()["range"]; if (range) { const [a, b] = range.split("-").map(Number); out = out.slice(a, b + 1); }
-      const lim = u.searchParams.get("limit"); if (lim) out = out.slice(0, +lim);
+      const ab = +u.searchParams.get("offset") || 0, lim = Math.min(+u.searchParams.get("limit") || 1000, 1000); out = out.slice(ab, ab + lim);   // wie der echte Server: nie mehr als 1000 Zeilen auf einmal
       return json(200, out);
     }
     if (method === "POST") {

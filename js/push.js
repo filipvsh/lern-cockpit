@@ -60,7 +60,7 @@ function bindPush() {
 }
 /* in die Einstellungen einhängen (ganz oben) */
 const V_einstellungen_push = V.einstellungen, bindEinstellungen_push = bindEinstellungen;
-V.einstellungen = () => { const h = V_einstellungen_push(); return engineReady() ? pushCard() + h : h; };
+V.einstellungen = () => { const h = V_einstellungen_push(); return engineReady() ? h.replace("<!--push-->", () => pushCard()) : h; };
 bindEinstellungen = function () { bindEinstellungen_push(); bindPush(); };
 /* beim Start prüfen, ob dieses Gerät schon angemeldet ist (für den Hinweis im Dashboard) */
-window.addEventListener("load", () => setTimeout(() => pushRefresh().then(() => { if (ROUTE.name === "dashboard" && !document.getElementById("mbg")) route(); }), 1500));
+window.addEventListener("load", () => setTimeout(() => pushRefresh().then(() => { if (ROUTE.name === "dashboard" && !document.getElementById("mbg")) route({ still: true }); }), 1500));

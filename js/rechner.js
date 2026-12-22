@@ -87,7 +87,20 @@
   }
 
   /* ---------- Oberfläche (nur im Browser) ---------- */
-  const ROUTES = /^#\/(kurs|mathe|physik|trainer|drill|lernen|test|mission|wiederholung|fehler)/;
+  /** Nur dort, wo gerechnet wird – nie beim Vokabelüben und nicht auf reinen Übersichten */
+  const RECHNEN = /Mathe|Physik/;
+  function braucht() {
+    if (typeof ROUTE === "undefined" || document.getElementById("mbg")) return false;
+    const n = ROUTE.name, q = ROUTE.query || {}, s = ROUTE.sub;
+    if (n === "mathe") {
+      if (s === "test") { const c = mkCo(); return !!MKT && !MKT.done && RECHNEN.test(c ? c.fach : "Mathe"); }
+      const u = s && s !== "blitz" && q.run && MKR && !MKR.done && mkUnit(s); return !!u && RECHNEN.test(u.fach || "Mathe");
+    }
+    if (n === "kurs") { const c = typeof kursById === "function" && kursById(s); return !!c && RECHNEN.test(c.fach) && !!c.chapters.some(x => x.id === q.k); }
+    if (n === "training") { const c = kursById(s), x = c && q.a && TR.all(c).find(y => y.a.id === q.a); return !!(x && x.a.mit); }
+    if (n === "trainer") { const k = typeof TS !== "undefined" && TS && s === "session" && typeof klById === "function" && klById((TS.scope || {}).exam_id); return !!k && RECHNEN.test(k.fach); }
+    return false;
+  }
   const KEYS = [
     ["sin", "sin("], ["cos", "cos("], ["tan", "tan("], ["√", "√("], ["x²", "²"],
     ["(", "("], [")", ")"], ["xʸ", "^"], ["π", "π"], ["⌫", "back"],
@@ -97,7 +110,7 @@
     ["0", "0"], [",", ","], ["(−)", "neg"], ["=", "eq"]
   ];
   const CSS = ".rk-fab{position:fixed;right:14px;bottom:calc(var(--nav-h,58px) + 84px + env(safe-area-inset-bottom));z-index:130;width:48px;height:48px;border-radius:50%;border:1px solid var(--sep,#e5e5ea);background:var(--surface,#fff);box-shadow:0 6px 18px rgba(0,0,0,.14);font-size:22px;line-height:1;cursor:pointer;display:none;align-items:center;justify-content:center}" +
-    ".rk-fab.on{display:flex}@media(min-width:900px){.rk-fab{bottom:24px;right:24px}}" +
+    ".rk-fab.on{display:flex}@media(max-width:899px){body.rk-da:not(.focus) .main{padding-bottom:calc(var(--nav-h,58px) + 148px + env(safe-area-inset-bottom))}body.rk-da .les-body{padding-bottom:calc(var(--fuss,82px) + 112px)}}body:has(.les-foot.ok) .rk-fab.on,body:has(.les-foot.bad) .rk-fab.on{display:none}@media(min-width:900px){.rk-fab{bottom:24px;right:24px}}" +
     ".rk{position:fixed;left:0;right:0;bottom:0;z-index:260;background:var(--surface,#fff);border-radius:22px 22px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.18);padding:10px 12px calc(12px + env(safe-area-inset-bottom));max-width:460px;margin:0 auto;display:none;font-family:inherit}" +
     ".rk.on{display:block}@media(min-width:900px){.rk{left:auto;right:24px;bottom:24px;border-radius:22px;width:380px}}" +
     ".rk-top{display:flex;align-items:center;gap:8px;margin-bottom:6px}.rk-top b{flex:1;font-size:14px}" +
@@ -130,7 +143,7 @@
     ST.el = el; ST.fab = fab;
     fab.addEventListener("click", open);
     el.addEventListener("click", e => {
-      const k = e.target.closest("[data-k]"); if (k) return press(k.dataset.k);
+      const k = e.target.closest("[data-k]"); if (k) { press(k.dataset.k); if (window.matchMedia("(min-width:900px) and (pointer:fine)").matches) $(".rk-in").focus(); return; }   // am Mac danach mit der Tastatur weiterrechnen
       const a = e.target.closest("[data-rk]"); if (!a) return;
       if (a.dataset.rk === "close") close();
       if (a.dataset.rk === "mode") { ST.deg = !ST.deg; paintMode(); live(); }
@@ -139,15 +152,15 @@
     });
     $(".rk-hist").addEventListener("click", e => { const h = e.target.closest("[data-h]"); if (h) insert(h.dataset.h); });
     $(".rk-in").addEventListener("input", live);
-    $(".rk-in").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); press("eq"); } if (e.key === "Escape") close(); });
+    el.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter" && !(e.target.closest && e.target.closest(".rk-top,.rk-hist,.rk-use"))) { e.preventDefault(); press("eq"); } if (e.key === "Escape") close(); });   // Tasten im Rechner gehen die Seite dahinter nichts an
     // Antwortfeld merken, in das das Ergebnis später eingesetzt werden kann
     document.addEventListener("focusin", e => { const t = e.target; if (t && t.tagName === "INPUT" && !t.classList.contains("rk-in") && /^(text|number|tel|search|)$/.test(t.type || "")) ST.target = t; });
     window.addEventListener("hashchange", sync); sync(); paintMode();
   }
-  function sync() { const on = ROUTES.test(location.hash); ST.fab.classList.toggle("on", on && !ST.el.classList.contains("on")); if (!on) close(); }
+  function sync() { const on = braucht(); ST.fab.classList.toggle("on", on && !ST.el.classList.contains("on")); document.body.classList.toggle("rk-da", on); if (!on) ST.el.classList.remove("on"); }
   function paintMode() { $("[data-rk=mode]").textContent = ST.deg ? "Winkel: Grad (°)" : "Winkel: Bogenmaß (π)"; }
   function open() { ST.el.classList.add("on"); ST.fab.classList.remove("on"); $(".rk-use").classList.toggle("on", !!(ST.target && document.body.contains(ST.target))); if (window.matchMedia("(min-width:900px)").matches) $(".rk-in").focus(); live(); }
-  function close() { if (!ST.el) return; ST.el.classList.remove("on"); ST.fab.classList.toggle("on", ROUTES.test(location.hash)); }
+  function close() { if (!ST.el) return; ST.el.classList.remove("on"); sync(); }
   function insert(txt) { const i = $(".rk-in"); const a = i.selectionStart == null ? i.value.length : i.selectionStart, b = i.selectionEnd == null ? a : i.selectionEnd; i.value = i.value.slice(0, a) + txt + i.value.slice(b); const pos = a + txt.length; try { i.setSelectionRange(pos, pos); } catch (e) {} live(); }
   function press(k) {
     const i = $(".rk-in");
@@ -186,5 +199,5 @@
   if (typeof document !== "undefined") {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", build); else build();
   }
-  return { calc, fmt, open: () => ST.el && open(), close };
+  return { calc, fmt, open: () => ST.el && open(), close, sync: () => ST.el && sync() };
 });

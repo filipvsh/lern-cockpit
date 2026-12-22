@@ -14,6 +14,11 @@ const testDir = examId => lsGet("lc_vtdir_" + examId, "reverse");   // Vokabelte
 const AUTO_PAUSE_MIN = 10;   // länger im Hintergrund → Pause ab dem Verlassen (nicht im Prüfungsmodus)
 
 const tsActive = () => !!(TS && (TS.status === "active" || TS.status === "paused"));
+/** Wann wurde an der laufenden Übung zuletzt etwas getan? Liegt sie über 3 Stunden, gilt sie als vergessen */
+const tsLast = () => !TS ? 0 : Math.max(TS.started_at || 0, TS.paused_at || 0, TS.hiddenAt || 0, ((TS.answers || []).slice(-1)[0] || {}).at || 0);
+const tsLiegt = () => tsActive() && Date.now() - tsLast() > 3 * 3600000;
+// App war zu, während eine Übung lief → Pause ab dem Verlassen (sonst zählt die ganze Nacht als Lernzeit)
+if (tsActive() && TS.status === "active" && TS.mode !== "exam" && TS.savedAt && Date.now() - TS.savedAt > AUTO_PAUSE_MIN * 60000) { Engine.pause(TS, TS.hiddenAt || TS.savedAt); TS.hiddenAt = null; lsSet(LS_TS, TS); }
 function tsSave() { if (TS) { TS.ui = UI; TS.savedAt = Date.now(); lsSet(LS_TS, TS); } else { try { localStorage.removeItem(LS_TS); } catch (e) {} } }
 function tsRow() {
   const sum = Engine.summary(TS, Date.now());
@@ -27,7 +32,8 @@ function tsSync() {
   if (!TS) return;
   const local = ES.sessions.find(s => s.id === TS.id); const row = tsRow();
   if (local) Object.assign(local, row);
-  dbPatch("training_sessions", TS.id, row).catch(e => console.warn("Session-Sync", e));
+  // Nur „fertig“ gilt immer. Zwischenstand und Abbruch ändern nur, was noch läuft: Sonst verdirbt ein altes Gerät, was ein anderes schon fertig hat
+  dbPatch("training_sessions", TS.id, row, TS.status === "completed" ? "" : "status=in.(active,paused)").catch(e => console.warn("Session-Sync", e));
 }
 let lastSync = 0;
 function tsSyncThrottled() { if (Date.now() - lastSync > 8000) { lastSync = Date.now(); tsSync(); } }
@@ -42,7 +48,10 @@ function reconcileSession(remote) {
   const usable = r => r && r.state && r.state.id === r.id && Array.isArray(r.state.items);
   if (tsActive()) {
     const mine = ES.sessions.find(s => s.id === TS.id);
-    if (mine && (mine.status === "completed" || mine.status === "abandoned")) { TS = null; UI = {}; tsSave(); return true; }
+    if (mine && (mine.status === "completed" || mine.status === "abandoned")) {
+      TS = null; UI = {}; tsSave(); if (ROUTE.name === "trainer" && ROUTE.sub === "session") { toast("Diese Übung hast du schon auf einem anderen Gerät beendet."); location.hash = "#/dashboard"; }
+      return true;
+    }
     if (remote && remote.id === TS.id && usable(remote) && (remote.state.savedAt || 0) > (TS.savedAt || 0)) { TS = remote.state; UI = {}; tsSave(); return true; }
     return false;
   }
@@ -111,7 +120,8 @@ function vocabChooser(pool, daysLeft, start) {
 const GROUPS = {};   // z. B. { fahrschule: { name: "Fahrschule", re: /^Fahrschule\b/i } } – eigener Knopf im Kasten „Vokabeln lernen“
 const groupCols = g => GROUPS[g] ? activeCols().filter(c => GROUPS[g].re.test(c.name)).sort((a, b) => /extra/i.test(a.name) - /extra/i.test(b.name)) : [];
 const groupPool = g => groupCols(g).flatMap(c => cardsOf(c.id));
-/** cfg: {mode, collection_id, subtopic_id, exam_id, topic_id, direction, count, minutes, ref, label} */
+/** cfg: {mode, collection_id, subtopic_id, exam_id, topic_id, direction, count, minutes, ref, label} · plan: genau die Karten aus dem Tagesplan ·
+    paket: Tagespaket der Klausur-Wörter (examPaket) */
 function buildSessionFromConfig(cfg) {
   const now = Date.now(); const dir = cfg.direction || "forward"; const count = +cfg.count || 20; let testKind = null, sessDir = null, round = null, extraRound = false;
   let items = [], label = "", scope = {}, timeLimitS = null, feedback = true, hints = true;
@@ -120,10 +130,11 @@ function buildSessionFromConfig(cfg) {
   const exam = cfg.exam_id != null && cfg.exam_id !== "" ? klById(cfg.exam_id) : (st ? examOfSub(st) : null);
   const focus = focusCollections();
   const vk = cfg.exam_vocab != null ? klById(cfg.exam_vocab) : null;
-  const pool = col ? cardsOf(col.id) : vk ? examVocab(vk) : cfg.group ? groupPool(cfg.group) : cfg.lang ? langPool(cfg.lang) : focus ? STATE.vo.filter(v => focus.includes(v.collection_id)) : activeCards();
+  const pool = col ? cardsOf(col.id) : vk ? examVocab(vk) : cfg.group ? groupPool(cfg.group) : cfg.lang ? langPool(cfg.lang) : cfg.plan ? planCards() : focus ? STATE.vo.filter(v => focus.includes(v.collection_id)) : activeCards();
   if (cfg.mode === "vocab") {
     // „Vokabeln lernen“ mit Sprachwahl: bewusst gestartet → neue Wörter auch über das Tageslimit hinaus (pro Runde bleibt es bei maxNew)
     let q = Engine.buildVocabQueue(pool, { now, limit: Math.min(count, Engine.ROUND.maxCards), mode: "review", newLimit: cfg.lang || cfg.group || vk ? Engine.ROUND.maxNew : Math.min(Engine.ROUND.maxNew, newLeftToday()), refresh: setting("vokabel_auffrischen", true) !== false ? 3 : 0, shuffle: setting("zufall", true) !== false });
+    if (vk && cfg.paket) { const p = examPaket(vk), alt = pool.filter(v => !Engine.isNew(v)); q = Engine.buildVocabQueue(alt, { now, limit: p.alt, newLimit: 0, shuffle: setting("zufall", true) !== false }).concat(pool.filter(Engine.isNew).slice(0, p.fresh)); }
     // Selbst gewählte Mischung (Fach-Seite): neu · fällig · lange her · alle
     if (cfg.vmix && cfg.vmix !== "mix") { q = vocabMix(pool, cfg.vmix, now); label = " · " + (VMIX[cfg.vmix] || ["", ""])[0]; }
     if (!q.length || cfg.extra) {
@@ -259,7 +270,7 @@ function confirmEnd() {
 }
 /** Zurück zur Klausur-Seite, wenn dort gestartet, sonst zum Lernplan der Prüfung */
 const examBack = () => (TS.cfg && TS.cfg.from === "klausur" ? "#/klausur/" : "#/lernplan/") + TS.scope.exam_id;
-function leaveTrainer() { const back = TS && TS.scope && TS.scope.exam_id != null ? examBack() : TS && TS.scope.collection_id ? "#/vokabeln/" + TS.scope.collection_id : "#/trainer"; TS = null; UI = {}; tsSave(); location.hash = back; }
+function leaveTrainer() { const back = TS && TS.scope && TS.scope.exam_id != null ? examBack() : TS && TS.scope.collection_id ? "#/vokabeln/" + TS.scope.collection_id : TS && TS.planKey ? "#/dashboard" : TS && TS.mode === "vocab" ? "#/vokabeln" : "#/trainer"; TS = null; UI = {}; tsSave(); location.hash = back; }
 // Hintergrund: im Prüfungsmodus läuft die Zeit weiter; sonst nach 10 Minuten Pause ab dem Verlassen
 document.addEventListener("visibilitychange", () => {
   if (!TS || TS.status !== "active") return;
@@ -286,7 +297,7 @@ function applyVocabResult(card, verdict, given, item) {
   const prev = {}; SRS_FIELDS.forEach(k => prev[k] = card[k]);
   const fresh = Engine.isNew(card);
   const patch = srsFor(card, verdict, item.retry);
-  dbPatch("vokabeln", card.id, Object.assign({}, patch, { level: Math.min(5, patch.reps), next: patch.next_review_at.slice(0, 10) }));
+  dbStand(card.id, Object.assign({}, patch, { level: Math.min(5, patch.reps), next: patch.next_review_at.slice(0, 10) }));
   if (item.retry) return { prev, eventId: null };   // Wiederholung in der Runde: Gedächtnis ja, Statistik nein
   const col = colById(card.collection_id);
   const ev = logEvent({ type: verdict === "wrong" ? "vocabulary_wrong" : "vocabulary_correct", result: verdict === "correct" ? 1 : verdict === "almost" ? 0.75 : 0, vocab_id: card.id, session_id: TS.id,
@@ -306,7 +317,7 @@ function record(result, extra) {
   tsSave(); tsSyncThrottled();
 }
 function nextItem() {
-  Engine.advance(TS); UI = {}; tsSave();
+  Engine.advance(TS); UI = {}; tsSave(); window.scrollTo(0, 0);
   if (TS.index >= TS.items.length) tsFinish("completed"); else renderSessionStage();
 }
 
@@ -328,7 +339,7 @@ function bindTrainerSession() {
   document.getElementById("ts_end").onclick = confirmEnd;
   renderSessionStage();
   document.onkeydown = e => {
-    if (e.key !== "Enter" || e.shiftKey || !TS) return;
+    if (e.key !== "Enter" || e.shiftKey || !TS || !tasteFrei(e)) return;
     if (document.activeElement && document.activeElement.tagName === "TEXTAREA") { if (!(e.metaKey || e.ctrlKey)) return; }
     const b = document.querySelector("#fxAct .btn.primary:not([disabled])"); if (b) { e.preventDefault(); b.click(); }
   };
@@ -393,7 +404,7 @@ function renderStudy(item) {
 /** „Kann ich schon“: direkt in die Langzeit-Stufe, nächste Kontrolle in KNOWN_DAYS Tagen */
 function markCardKnown(card) {
   const p = Engine.markKnown(card, Date.now());
-  return dbPatch("vokabeln", card.id, Object.assign({}, p, { level: 5, next: p.next_review_at.slice(0, 10) }));
+  return dbStand(card.id, Object.assign({}, p, { level: 5, next: p.next_review_at.slice(0, 10) }));
 }
 /* Vokabel – Abruf aus dem Kopf (Freitext) */
 function renderVocab(item) {
@@ -419,10 +430,10 @@ function renderVocab(item) {
     setTimeout(() => inp.focus(), 30);
     let auto = null;
     inp.oninput = () => {
-      UI.given = inp.value;
+      UI.given = inp.value; clearTimeout(auto);   // es wird noch getippt
       // Auto-Erkennung: sobald das Wort genau stimmt, gleich prüfen und weiter
       if (setting("auto_weiter", true) !== false && inp.value.trim() && Engine.checkAnswer(inp.value, s.answers, s.lang).verdict === "correct" && !Engine.checkAnswer(inp.value, s.answers, s.lang).note) {
-        clearTimeout(auto); auto = setTimeout(() => { if (UI.phase === "feedback" || document.getElementById("va") !== inp) return; check(inp.value); if (TS && TS.feedback && UI.check.verdict === "correct") setTimeout(() => { if (UI.phase === "feedback" && document.getElementById("va_next")) nextItem(); }, 650); }, 250);
+        auto = setTimeout(() => { if (UI.phase === "feedback" || document.getElementById("va") !== inp) return; check(inp.value); if (TS && TS.feedback && UI.check.verdict === "correct") setTimeout(() => { if (UI.phase === "feedback" && document.getElementById("va_next")) nextItem(); }, 650); }, 250);
       }
     };
     const check = given => {
@@ -451,7 +462,8 @@ function renderVocab(item) {
       if (UI.undo) {
         const patch = srsFor(Object.assign({}, card, UI.undo.prev), "correct", item.retry);
         const alts = item.direction !== "reverse" && alt && !card.alternatives.includes(alt) ? card.alternatives.concat([alt]) : card.alternatives;
-        dbPatch("vokabeln", card.id, Object.assign({}, patch, { level: Math.min(5, patch.reps), next: patch.next_review_at.slice(0, 10), alternatives: alts }));
+        dbStand(card.id, Object.assign({}, patch, { level: Math.min(5, patch.reps), next: patch.next_review_at.slice(0, 10) }));
+        dbPatch("vokabeln", card.id, { alternatives: alts });   // eigener Auftrag: gilt auch, wenn ein anderes Gerät das Wort später geübt hat
         if (UI.undo.eventId) dbPatch("learning_events", UI.undo.eventId, { type: "vocabulary_correct", result: 1, detail: { given: alt, override: true, direction: item.direction } });
       }
       tsSave(); toast("Als richtig gewertet" + (item.direction !== "reverse" && UI.given ? " · Antwort als Alternative gespeichert" : "")); nextItem();
@@ -711,21 +723,26 @@ function renderRoundSummary(sum, mins) {
   const fresh = ids.filter(id => TS.prog[id].fresh).length;
   const firstWrong = ids.filter(id => TS.prog[id].wrong > 0).length;
   const k = TS.test ? klById(TS.scope.exam_id) : null; const col = TS.scope.collection_id ? colById(TS.scope.collection_id) : null;
-  const pool = k ? testCards(k) : col ? cardsOf(col.id) : activeCards();
-  const day = k ? { open: testQueueOf(k).length, tomorrow: 0 } : dayStatus(pool);
+  const cfg0 = TS.cfg || {}, vk = cfg0.exam_vocab != null ? klById(cfg0.exam_vocab) : null;
+  const pool = k ? testCards(k) : col ? cardsOf(col.id) : vk ? examVocab(vk) : cfg0.group ? groupPool(cfg0.group) : cfg0.lang ? langPool(cfg0.lang) : cfg0.plan ? planCards() : activeCards();
+  const name = k ? vtName(k) : col ? col.name : vk ? "Wörter für die " + vk.fach + "-Klausur" : cfg0.lang ? langName(cfg0.lang) : "Alle Vokabeln";
+  const paket = k ? null : vk ? examPaket(vk) : vocabPaket(pool), day = k ? { open: testQueueOf(k).length, tomorrow: 0 } : Object.assign(dayStatus(pool), vk || paket.gestaut ? { open: paket.rest } : null);
   const nextPlan = todayPlan().items.find(i => !i.done && i.key !== TS.planKey);
+  const planDone = !!TS.planKey && (todayPlan().items.find(i => i.key === TS.planKey) || { done: true }).done;   // Schritt aus dem Tagesplan geschafft → weiter im Plan
+  const schwer = cards.filter(c => TS.prog[c.id].wrong > 0).slice(0, 8);
   const stages = ["new", "learning", "short", "mid", "long"]; const names = { new: "Neu", learning: "Lernen", short: "Kurzzeit", mid: "Gefestigt", long: "Langzeit" };
   const cnt = {}; pool.forEach(v => { const st = Engine.stageOf(v).key; cnt[st] = (cnt[st] || 0) + 1; });
   const ladder = '<div class="ladder">' + stages.map(st => '<div class="rung ' + st + '"><b>' + (cnt[st] || 0) + '</b><span>' + names[st] + '</span></div>').join("") + '</div>';
-  const nextTxt = day.open ? "Heute ist noch etwas offen: " + plural(day.open, "Wort", "Wörter") + "."
+  const nextTxt = paket && paket.gestaut ? (paket.rest ? "Von deinem Paket für heute sind noch " + plural(paket.rest, "Wort", "Wörter") + " offen." : "Dein Paket für heute ist geschafft." + (vk && daysUntil(vk.datum) < 2 ? "" : " Morgen kommt das nächste."))
+    : day.open ? "Heute ist noch etwas offen: " + plural(day.open, "Wort", "Wörter") + "."
     : k ? "Für heute bist du mit diesem Test fertig. Morgen geht es weiter."
     : "Fertig für heute. " + (day.tomorrow ? "Morgen " + (day.tomorrow === 1 ? "kommt 1 Wort" : "kommen " + day.tomorrow + " Wörter") + " wieder dran." : day.nextAt ? "Die nächste Wiederholung ist am " + new Date(day.nextAt).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" }) + "." : "");
   setStage('<div class="fx-done"><div class="done-mark">' + ICO.check + '</div><div class="eyebrow">' + esc(modeName()) + ' · ' + esc(TS.label) + '</div><h2 class="fx-title" style="margin-top:var(--s3)">' + (TS.extra ? "Zusatzrunde geschafft" : "Runde geschafft") + '</h2>' +
     '<p class="lead" style="margin:var(--s3) auto 0">' + plural(ids.length, "Wort", "Wörter") + (fresh === ids.length ? ' – jedes 3× richtig aus dem Kopf. ' : fresh ? ' – neue 3×, Wiederholungen 1× richtig aus dem Kopf. ' : ' – jedes richtig aus dem Kopf. ') + mins + ' Min.</p>' +
     '<div class="t-headline" style="margin-top:var(--s4)">' + (ids.length - firstWrong) + ' beim ersten Versuch richtig · ' + firstWrong + ' nachgelernt' + (up ? ' · ' + plural(up, "Wort", "Wörter") + ' eine Stufe höher' : '') + '</div></div>' +
-    '<div class="card tight" style="margin-top:var(--s6)"><h2>' + esc(k ? vtName(k) : col ? col.name : "Alle Vokabeln") + ' im Gedächtnis</h2>' + ladder + '<p class="t-sub" style="margin-top:var(--s3)">' + esc(nextTxt) + '</p></div>' +
-    (TS.test ? testReviewList() : ''),
-    '<button class="btn" id="sm_close">Schließen</button><span class="grow"></span>' + (day.open ? '<button class="btn primary lg" id="sm_again">' + ICO.play + 'Nächste Runde</button>' : nextPlan ? '<button class="btn primary lg" id="sm_next">Weiter: ' + esc(nextPlan.title) + '</button>' : '<button class="btn primary lg" id="sm_done">Fertig</button>'));
+    '<div class="card tight" style="margin-top:var(--s6)"><h2>' + esc(name) + ' im Gedächtnis</h2>' + ladder + '<p class="t-sub" style="margin-top:var(--s3)">' + esc(nextTxt) + '</p></div>' +
+    (TS.test ? testReviewList() : schwer.length ? '<div class="card tight" style="margin-top:var(--s4)"><h2>Schau dir die nochmal an</h2>' + schwer.map(c => { const sd = Engine.vocabSides(c, "forward"); return '<div class="meter"><span class="mt-l" style="white-space:normal">' + esc(sd.prompt) + '</span><span class="mt-v" style="color:var(--text)">' + esc(sd.answer) + '</span></div>'; }).join("") + '</div>' : ''),
+    '<button class="btn" id="sm_close">Schließen</button><span class="grow"></span>' + (day.open && !(TS.planKey && planDone) ? '<button class="btn primary lg" id="sm_again">' + ICO.play + 'Nächste Runde</button>' : nextPlan ? '<button class="btn primary lg" id="sm_next">Weiter: ' + esc(nextPlan.title) + '</button>' : '<button class="btn primary lg" id="sm_done">Fertig</button>'));
   document.getElementById("sm_close").onclick = leaveTrainer;
   const nx = document.getElementById("sm_next"); if (nx) nx.onclick = () => { TS = null; UI = {}; tsSave(); startPlanItem(nextPlan); };
   const d = document.getElementById("sm_done"); if (d) d.onclick = leaveTrainer;
@@ -740,13 +757,20 @@ function examReviewList() {
 function startPlanItem(it) {
   if (!it) return;
   const k = it.exam_id != null ? klById(it.exam_id) : null;
-  if (it.kind === "setup" && k) topicAssistant(k);
-  else if (it.kind === "mock" && k) mockModal(k);
-  else if (it.kind === "probe" && k) probeModal(k);
-  else if ((it.kind === "review" || it.kind === "final") && k) { if (it.subtopic_id) startTraining({ mode: "topic", subtopic_id: it.subtopic_id, planKey: it.key }); else topicAssistant(k); }
+  // Direkt nach einer Runde steht hinter dem Fenster nichts mehr: erst zur Startseite, dann das Fenster
+  const fenster = f => { if (ROUTE.name === "trainer") { window.addEventListener("hashchange", () => f(k), { once: true }); location.hash = "#/dashboard"; } else f(k); };
+  if (it.kind === "setup" && k) fenster(topicAssistant);
+  else if (it.kind === "mock" && k) fenster(mockModal);
+  else if (it.kind === "probe" && k) fenster(probeModal);
+  else if ((it.kind === "review" || it.kind === "final") && k) { if (it.subtopic_id) startTraining({ mode: "topic", subtopic_id: it.subtopic_id, planKey: it.key }); else fenster(topicAssistant); }
   else if (it.kind === "testsetup" && k) { location.hash = "#/lernplan/" + k.id; setTimeout(() => startTestImport(k), 200); }
   else if (it.kind === "test") startTraining({ mode: "test", exam_id: it.exam_id, planKey: it.key });
-  else if (it.kind === "vocab") startTraining({ mode: "vocab", direction: "forward", count: 30, planKey: it.key });
+  else if (it.kind === "vocab") startTraining({ mode: "vocab", plan: true, direction: "forward", count: it.paket || 30, planKey: it.key });
+  else if (it.kind === "examvocab" && k) startTraining({ mode: "vocab", exam_vocab: k.id, paket: true, direction: vlDir(), planKey: it.key });
+  else if (it.kind === "training" && k) location.hash = trHref(trainingOf(k), it.task);
+  else if (it.kind === "sheet" && k) location.hash = "#/kurs/" + kursZu(k).id + "?k=merkblatt";
+  else if (it.kind === "kurs" && k) location.hash = "#/kurs/" + kursZu(k).id;
+  else if (it.kind === "pack" && k) fenster(packModal);
   else if (it.kind === "errors") startTraining({ mode: "errors", direction: "forward", planKey: it.key });
   else if (it.kind === "subtopic") startTraining({ mode: "topic", subtopic_id: it.subtopic_id, planKey: it.key });
 }
@@ -764,7 +788,7 @@ function sessTick() {
   document.querySelectorAll("[data-tsstate]").forEach(e => { e.classList.toggle("paused", TS.status === "paused"); e.classList.toggle("low", !!(TS.time_limit_s && Engine.remainingMs(TS, now) < 5 * 60000)); });
   const pill = document.getElementById("sessionPill");
   if (pill) {
-    const show = tsActive() && !(ROUTE.name === "trainer" && ROUTE.sub === "session");
+    const show = tsActive() && !tsLiegt() && !(ROUTE.name === "trainer" && ROUTE.sub === "session");
     if (!show) { if (pill.innerHTML) pill.innerHTML = ""; }
     else if (!pill.firstChild || pill.firstChild.dataset.id !== TS.id + TS.status) pill.innerHTML = '<div class="session-pill' + (TS.status === "paused" ? " paused" : "") + '" data-id="' + TS.id + TS.status + '" data-tsstate><i></i><b data-tstime>' + tsClock() + '</b><span class="lbl">' + esc(TS.label) + '</span><a class="btn primary sm" href="#/trainer/session">Fortsetzen</a></div>';
   }

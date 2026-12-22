@@ -171,12 +171,16 @@
     for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
   /** Fachbegriff prüfen: Groß/klein, Umlaute, Bindestriche egal; ab 7 Buchstaben 1 Tippfehler erlaubt */
   const wordOk = (answers, given) => { const g = norm(given); if (!g) return false; return answers.some(a => { const n = norm(a); return n === g || (n.length >= 7 && lev(n, g) <= 1); }); };
-  /** Fachbegriffe/Quiz eines Kapitels als Generatoren (auch für andere Kurse, z. B. Englisch) */
+  const genau = (answers, given) => answers.some(a => norm(a) === norm(given));
+  /** Dasselbe für eine Aufgabe: Ein anderer Begriff des Kapitels ist kein Tippfehler („symmetrisch“ gilt nicht für „asymmetrisch“) */
+  const wordRichtig = (task, given) => wordOk(task.answer, given) && (genau(task.answer, given) || !(task.andere || []).some(t => genau([t[0]].concat(t.slice(2)), given)));
+  /** Fachbegriffe/Quiz eines Kapitels als Generatoren (auch für andere Kurse, z. B. Englisch).
+      von = { falsche Erklärung: ihr Begriff }, andere = die übrigen Begriffe: damit sagt die Übungsrunde, was verwechselt wurde (mkVerwechselt) */
   function chapterGens(prefix, ch, G) {
     G[prefix + "beg_" + ch.id] = (r, l) => { const [term, def, ...alt] = pick(ch.terms, r); const n = term.replace(/[\s-]/g, "").length;
-      return T({ kind: "word", prompt: (ch.termQ || "Welcher Fachbegriff ist gemeint?") + "\n„" + def + "“", ask: l === 0 ? (ch.termAsk || "Fachbegriff") + " – beginnt mit „" + term[0] + "…“ (" + n + " Buchstaben)" : (ch.termAsk || "Fachbegriff"), answer: [term].concat(alt), rule: ch.termRule || "Fachbegriffe bringen in der Klausur Punkte – lerne sie genau.", steps: [term + " = " + def] }); };
+      return T({ kind: "word", prompt: (ch.termQ || "Welcher Fachbegriff ist gemeint?") + "\n„" + def + "“", ask: l === 0 ? (ch.termAsk || "Fachbegriff") + " – beginnt mit „" + term[0] + "…“ (" + n + " Buchstaben)" : (ch.termAsk || "Fachbegriff"), answer: [term].concat(alt), rule: ch.termRule || "Fachbegriffe bringen in der Klausur Punkte – lerne sie genau.", steps: [term + " = " + def], andere: ch.terms.filter(t => t[0] !== term) }); };
     G[prefix + "def_" + ch.id] = r => { const all = ch.terms; const i = int(0, all.length - 1, r); const others = shuffle(all.filter((_, k) => k !== i), r).slice(0, 3);
-      return chip(r, (ch.defQ || "Was bedeutet") + " „" + all[i][0] + "“?", all[i][1], others.map(o => o[1]), "Definition genau lesen", all[i][0] + " = " + all[i][1]); };
+      return Object.assign(chip(r, (ch.defQ || "Was bedeutet") + " „" + all[i][0] + "“?", all[i][1], others.map(o => o[1]), "Definition genau lesen", all[i][0] + " = " + all[i][1]), { von: Object.fromEntries(others.map(o => [o[1], o[0]])) }); };
     G[prefix + "quiz_" + ch.id] = r => { const [q, right, wrong, why] = pick(ch.quiz, r); return chip(r, q, right, wrong, ch.title, why); };
   }
   const G = {};
@@ -207,7 +211,7 @@
   Object.assign(MK.GEN, G);
   // Prüfung: Fachbegriff (word) und Toleranz (tol)
   const baseCheck = MK.check, baseText = MK.answerText;
-  MK.check = (task, given) => task.kind === "word" ? wordOk(task.answer, given) : task.tol && task.kind === "num" ? Math.abs(MK.parseNum(given) - task.answer) <= task.tol * Math.max(1, Math.abs(task.answer)) || baseCheck(task, given) : baseCheck(task, given);
+  MK.check = (task, given) => task.kind === "word" ? wordRichtig(task, given) : task.tol && task.kind === "num" ? Math.abs(MK.parseNum(given) - task.answer) <= task.tol * Math.max(1, Math.abs(task.answer)) || baseCheck(task, given) : baseCheck(task, given);
   MK.answerText = t => t.kind === "word" ? t.answer[0] : baseText(t);
 
   /* ---------- Merkblatt, Lernplan, Kurs ---------- */
@@ -242,5 +246,5 @@
   const COURSE = { id: "erdkunde", fach: "Erdkunde", title: "Endogene Kräfte", sub: "Erdkunde EF (HELU) · Klausur am Mi 16.12. (3.–4. Std.) · Lokalisieren, Plattentektonik, Himalaya, Nepal 2015", chapters: CH, sheet: SHEET, plan: PLAN, qf: "ek",
     examKeys: EXAM, blitzKeys: BLITZ, testsKey: "erdkunde_tests", blitzRec: "lc_ek_blitz", examDesc: "16 Aufgaben: Lokalisieren, Kontinentaldrift, Antriebskräfte, Plattengrenzen, Himalaya, Nepal 2015 – mit Fachbegriffen zum Eintippen", blitzDesc: "Gradnetz, Antriebskräfte, Plattengrenzen, Fließdiagramm.",
     crSheet: { lok: [0], drift: [1], kraefte: [2], grenzen: [3], himalaya: [4], nepal: [5], klausur: [6] }, terms: true, sheetFigs: [GRADNETZ, KRAEFTE, HIMA, FLUSS] };
-  return { CH, G, SHEET, PLAN, EXAM, BLITZ, COURSE, wordOk, norm, chapterGens, svgs: { SCHALEN, GRENZEN, GRADNETZ, KRAEFTE, HIMA, FLUSS } };
+  return { CH, G, SHEET, PLAN, EXAM, BLITZ, COURSE, wordOk, genau, norm, chapterGens, svgs: { SCHALEN, GRENZEN, GRADNETZ, KRAEFTE, HIMA, FLUSS } };
 });
