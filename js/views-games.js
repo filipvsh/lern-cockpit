@@ -42,7 +42,8 @@ function scopeCards(sc) {
   if (isExamScope(sc)) { const k = klById(String(sc).slice(5)); return k ? linkedCollections(k).flatMap(c => cardsOf(c.id)) : []; }
   return sc ? cardsOf(sc) : activeCards();
 }
-const gameCards = colId => scopeCards(colId).filter(v => v.begriff && v.bedeutung);
+/** Nur was noch nicht abgehakt ist */
+const gameCards = colId => offene(scopeCards(colId)).filter(v => v.begriff && v.bedeutung);
 /** Französische Nomen mit le/la/un/une (l' und des verraten das Geschlecht nicht) */
 function articleCards(sc) {
   return gameCards(sc).filter(c => cardLangOf(c) === "fr").map(c => { const m = shortAns(c.begriff).match(/^(le|la|un|une)\s+(.+)$/i); return m ? { card: c, art: m[1].toLowerCase(), noun: m[2] } : null; }).filter(Boolean);
@@ -69,6 +70,7 @@ V.spiele = () => {
   const cols = activeCols().filter(c => gameCards(c.id).length >= 3);
   if (GAME_COL && !cols.some(c => c.id === GAME_COL)) GAME_COL = "";
   const head = pageHead("Spiele", { sub: "Kurz zwischendurch – mit deinen eigenen Vokabeln und Fachbegriffen." });
+  if (!cols.length && STATE.vo.some(istFertig)) return head + '<div class="card">' + emptyState("check", "Alle Wörter abgehakt", "Zum Spielen brauchst du offene Wörter. Unter „Vokabeln“ kannst du welche wieder öffnen.", '<a class="btn primary sm" href="#/vokabeln">Zu den Vokabeln</a>') + '</div>';
   if (!cols.length) return head + '<div class="card">' + emptyState("vokabeln", "Noch keine Wörter", "Leg zuerst eine Sammlung mit ein paar Vokabeln an.", '<a class="btn primary sm" href="#/vokabeln">Zu den Vokabeln</a>') + '</div>';
   const n = gameCards(GAME_COL).length;
   const pick = '<div class="card tight" style="margin-bottom:var(--s5)"><label class="fld">Womit spielst du?<select id="gm_col"><option value="">Alle Sammlungen (' + gameCards("").length + ' Wörter)</option>' + cols.map(c => '<option value="' + esc(c.id) + '"' + (c.id === GAME_COL ? " selected" : "") + '>' + esc(c.name) + ' (' + gameCards(c.id).length + ')</option>').join("") + '</select></label></div>';

@@ -166,6 +166,29 @@ const exercisesOf = subId => ES.exercises.filter(e => e.subtopic_id === subId);
 const subsOfExam = examId => topicsOfExam(examId).filter(t => t.status !== "paused").flatMap(t => subsOfTopic(t.id).map(s => Object.assign({ priority: t.priority }, s)));
 const examOfSub = st => { const t = st && topicById(st.topic_id); return t && t.exam_id != null ? klById(t.exam_id) : null; };
 const cardsOf = colId => STATE.vo.filter(v => v.collection_id === colId);
+/* ---------------- Abgehakt ----------------
+   Ein abgehaktes Wort kann Filip schon: Es kommt in keiner Runde, keinem Tagesplan und keiner Zahl „fällig“ mehr vor. Sein Lernstand
+   bleibt unberührt, wieder geöffnet geht es genau dort weiter. Für Klausuren und Vokabeltests zählt es als gelernt.
+   einstellungen.vok_fertig = { s: { <Sammlung>: <Zeitpunkt> }, w: { <Karte>: 1 | 0 } } – die Angabe am Wort geht vor. Wörter, die erst
+   nach dem Abhaken der Sammlung dazukommen, sind offen. Ein Objekt, damit zwei Geräte gleichzeitig abhaken können. */
+const vokFertig = () => memo("fertig", () => { const f = setting("vok_fertig", null) || {}; return { s: f.s || {}, w: f.w || {} }; });
+const mitSammlungFertig = v => { const t = vokFertig().s[v.collection_id]; return !!t && !(v.created_at && Date.parse(v.created_at) > Date.parse(t)); };
+const istFertig = v => { const w = vokFertig().w[v.id]; return w == null ? mitSammlungFertig(v) : !!w; };
+const offene = cards => cards.filter(v => !istFertig(v));
+const sammlungIstFertig = colId => { const c = cardsOf(colId); return c.length > 0 && c.every(istFertig); };
+/** Für Klausur und Test: Ein abgehaktes Wort zählt wie eines, das fest sitzt */
+const alsGelernt = v => istFertig(v) ? Object.assign({}, v, Engine.markKnown(v, Date.now())) : v;
+function fertigSpeichern(f, pause) { const r = setSetting("vok_fertig", f, pause); bump(); return r; }
+function fertigSetzen(cards, on, pause) {
+  const f = vokFertig(), w = Object.assign({}, f.w);
+  cards.forEach(v => { if (mitSammlungFertig(v) === !!on) delete w[v.id]; else w[v.id] = on ? 1 : 0; });
+  return fertigSpeichern({ s: Object.assign({}, f.s), w }, pause);
+}
+function sammlungFertigSetzen(colId, on) {
+  const f = vokFertig(), w = Object.assign({}, f.w), s = Object.assign({}, f.s); cardsOf(colId).forEach(v => delete w[v.id]);
+  if (on) s[colId] = new Date(Math.max(Date.now(), ...cardsOf(colId).map(v => Date.parse(v.created_at) || 0))).toISOString(); else delete s[colId];   // geht die Uhr hier nach, zählen trotzdem alle Wörter mit
+  return fertigSpeichern({ s, w });
+}
 function eventsBySub() { return memo("ebs", () => { const m = {}; ES.events.forEach(e => { if (e.subtopic_id) (m[e.subtopic_id] = m[e.subtopic_id] || []).push(e); }); return m; }); }
 function masteryOf(subId) { return memo("m:" + subId, () => Engine.subtopicMastery(eventsBySub()[subId] || [], Date.now())); }
 function lastExerciseResult(exId) { for (let i = ES.events.length - 1; i >= 0; i--) { const e = ES.events[i]; if (e.exercise_id === exId && e.result != null) return +e.result; } return null; }
@@ -181,8 +204,8 @@ function recentMistakes(subId, n) {
 }
 /** Vokabel-Lernstand einer Sammlung – nur wenn schon abgefragt (sonst null) */
 function collectionMastery(colId) {
-  const cards = cardsOf(colId); if (!cards.length || !cards.some(c => !Engine.isNew(c))) return null;
-  return Engine.vocabStats(cards, Date.now()).mastery;
+  const cards = cardsOf(colId); if (!cards.some(c => istFertig(c) || !Engine.isNew(c))) return null;
+  return Engine.vocabStats(cards.map(alsGelernt), Date.now()).mastery;
 }
 function linkedCollections(k) {
   const loc = (!k.vokabel_lektionen || !k.vokabel_lektionen.length) ? lsGet("lc_kl_" + k.id, {}).vokabel_lektionen : null;
@@ -198,8 +221,8 @@ const vtName = k => String(k.thema || "").replace(/^vokabeltest:?\s*/i, "") || "
 const upcomingTests = () => upcomingKL().filter(isVocabTest);
 const testCards = k => { const ids = linkedCollections(k).map(c => c.id); return STATE.vo.filter(v => ids.includes(v.collection_id)); };
 const testDayMs = k => new Date(k.datum + "T08:00:00").getTime();
-function testStatusOf(k) { return memo("ts:" + k.id, () => Engine.testStatus(testCards(k), testDayMs(k))); }
-function testQueueOf(k) { return memo("tq:" + k.id, () => Engine.testQueue(testCards(k), { now: Date.now(), daysLeft: daysUntil(k.datum), testDay: testDayMs(k) })); }
+function testStatusOf(k) { return memo("ts:" + k.id, () => Engine.testStatus(testCards(k).map(alsGelernt), testDayMs(k))); }
+function testQueueOf(k) { return memo("tq:" + k.id, () => Engine.testQueue(offene(testCards(k)), { now: Date.now(), daysLeft: daysUntil(k.datum), testDay: testDayMs(k) })); }
 /** Anstehender Test, zu dem diese Sammlung gehört (für die Begrenzung der Wiederholungsabstände) */
 const testForCollection = colId => upcomingTests().find(k => linkedCollections(k).some(c => c.id === colId)) || null;
 function readinessOf(k) {
@@ -222,7 +245,7 @@ function focusCollections() { const tr = getTrainer(); if (!tr.on || !tr.lessons
 function vocabDue() {
   return memo("due", () => {
     const now = Date.now(); const focus = focusCollections();
-    return activeCols().filter(c => !focus || focus.includes(c.id)).map(c => ({ id: c.id, name: c.name, count: cardsOf(c.id).filter(v => Engine.isDue(v, now)).length })).filter(x => x.count > 0);
+    return activeCols().filter(c => !focus || focus.includes(c.id)).map(c => ({ id: c.id, name: c.name, count: offene(cardsOf(c.id)).filter(v => Engine.isDue(v, now)).length })).filter(x => x.count > 0);
   });
 }
 /* ---------------- Tagesziel Vokabeln ----------------
@@ -281,7 +304,8 @@ function archivedIds() {
 }
 const isArchived = colId => archivedIds().has(colId);
 const activeCols = () => ES.collections.filter(c => !isArchived(c.id));
-const activeCards = () => memo("activeCards", () => { const a = archivedIds(); return STATE.vo.filter(v => !a.has(v.collection_id)); });
+/** Alle Wörter, die gerade gelernt werden: nicht im Archiv und nicht abgehakt */
+const activeCards = () => memo("activeCards", () => { const a = archivedIds(); return STATE.vo.filter(v => !a.has(v.collection_id) && !istFertig(v)); });
 async function setArchived(colId, on) {
   const manual = (setting("archiv_sammlungen", []) || []).filter(x => x !== colId);
   const keep = (setting("archiv_ausnahmen", []) || []).filter(x => x !== colId);
@@ -291,16 +315,21 @@ async function setArchived(colId, on) {
 const troubleCards = () => activeCards().filter(Engine.isTrouble);
 const troubleExercises = () => ES.exercises.filter(e => { const r = lastExerciseResult(e.id); return r != null && r < 0.5; });
 const budgetMinutes = () => (ES.profile && ES.profile.daily_minutes) || 30;
+const zahlFertig = () => memo("zahlFertig", () => STATE.vo.filter(istFertig).length);
+const planNeu = () => Math.min(newLeftToday(), planCards().filter(Engine.isNew).length);
+const planFaellig = () => { const cols = new Set(planCards().map(v => v.collection_id)); return vocabDue().filter(x => cols.has(x.id)); };
 /** Tagesplan: einmal pro Tag berechnet und gespeichert, damit er sich nicht unter der Hand umsortiert */
 function todayPlan(forceNew) {
   const key = "lc_plan_" + todayISO();
   let plan = forceNew ? null : lsGet(key, null);
-  // neu berechnen, sobald neue Themen/Prüfungen/Sammlungen dazukommen (z. B. nach dem Themen-Assistenten)
-  const sig = ES.subtopics.length + ":" + upcomingKL().length + ":" + ES.collections.length;
-  if (!plan || plan.v !== 5 || plan.sig !== sig) {
-    const cards = planCards(), cols = new Set(cards.map(v => v.collection_id)), fresh = Math.min(newLeftToday(), cards.filter(Engine.isNew).length);
-    const p = Engine.dailyPlan({ budgetMin: budgetMinutes(), vocabDue: vocabDue().filter(x => cols.has(x.id)), vocabNew: fresh, priorities: priorities(), troubleCount: troubleCards().length + troubleExercises().length });
-    plan = { v: 5, sig, budget: p.budget, items: p.items.map(i => ({ key: i.key, kind: i.kind, minutes: i.minutes, title: i.title, sub: i.sub, reasons: i.reasons, subtopic_id: i.ref ? i.ref.subtopic.id : null })) };
+  // neu berechnen, sobald neue Themen/Prüfungen/Sammlungen dazukommen (z. B. nach dem Themen-Assistenten) oder eine Sammlung abgehakt wird
+  const sig = ES.subtopics.length + ":" + upcomingKL().length + ":" + ES.collections.length + ":" + Object.keys(vokFertig().s).map(x => x.slice(0, 8)).sort().join();
+  const vokAlt = plan && plan.v === 5 ? plan.items.find(i => i.kind === "vocab") : null, wiederDa = plan && plan.fertig !== zahlFertig() && !vokAlt && planFaellig().length + planNeu() > 0;   // Wörter wieder geöffnet
+  if (!plan || plan.v !== 5 || plan.sig !== sig || wiederDa) {
+    const p = Engine.dailyPlan({ budgetMin: budgetMinutes(), vocabDue: planFaellig(), vocabNew: planNeu(), priorities: priorities(), troubleCount: troubleCards().length + troubleExercises().length });
+    plan = { v: 5, sig, fertig: zahlFertig(), budget: p.budget, items: p.items.map(i => ({ key: i.key, kind: i.kind, minutes: i.minutes, title: i.title, sub: i.sub, reasons: i.reasons, subtopic_id: i.ref ? i.ref.subtopic.id : null })) };
+    // Heute schon Vokabeln geübt und dann den Rest abgehakt: Der geschaffte Schritt bleibt stehen
+    if (vokAlt && !plan.items.some(i => i.kind === "vocab") && ES.sessions.some(s => sameDay(s.started_at) && s.mode === "vocab" && s.status === "completed" && s.exam_id == null)) plan.items.unshift(Object.assign({}, vokAlt, { title: "Vokabeln geübt", sub: "Für heute geschafft" }));
     lsSet(key, plan);
   }
   // Auftrag für heute: was in den nächsten 3 Tagen geschrieben wird → Themen festlegen → Vokabeltests → übrige Klausuren → Rest.
@@ -329,6 +358,7 @@ function todayPlan(forceNew) {
       // erledigt = nichts mehr fällig und Tageskontingent neuer Wörter genutzt, bei einem Berg: das Tagespaket geschafft
       const p = vocabPaket(planCards()); i.done = p.done;
       if (p.gestaut) { i.title = p.rest ? plural(p.rest, "fällige Vokabel", "fällige Vokabeln") : VOK_PAKET + " Vokabeln wiederholt"; i.sub = "Dein Paket für heute, danach ist Schluss"; i.minutes = Math.max(4, Math.ceil(VOK_PAKET * 0.4)); i.paket = p.rest; }
+      else if (!i.done && plan.fertig !== zahlFertig()) { const n = Engine.dailyPlan({ vocabDue: planFaellig(), vocabNew: planNeu() }).items[0]; if (n) Object.assign(i, { title: n.title, sub: n.sub, minutes: n.minutes }); }   // seitdem einzelne Wörter abgehakt
       if (i.done) i.doneMin = Math.max(i.doneMin, i.minutes);
     } else i.done = i.doneMin >= i.minutes * 0.8;
   });
@@ -402,7 +432,7 @@ const EXAM_NEW = 8;   // neue Klausur-Wörter am Tag
 /** Tagespaket der Wörter, die mit der Klausur verknüpft sind: 8 neue und was fällig ist, zusammen aber nur so viel, wie in eine Runde
     passt. Genau das kündigt der Schritt im Tagesplan an, übt die Runde und zählt die Zusammenfassung. */
 function examPaket(k) {
-  const words = examVocab(k), ids = new Set(words.map(v => String(v.id))), t = todayISO(), now = Date.now(), left = words.filter(Engine.isNew).length, due = words.filter(v => Engine.isDue(v, now)).length;
+  const words = examVocab(k), ids = new Set(words.map(v => String(v.id))), t = todayISO(), now = Date.now(), offen = offene(words), left = offen.filter(Engine.isNew).length, due = offen.filter(v => Engine.isDue(v, now)).length;
   const ev = ES.events.filter(e => e.vocab_id && ids.has(String(e.vocab_id)) && isoLocal(new Date(e.created_at)) === t), heute = new Set(ev.map(e => String(e.vocab_id))).size;
   const fresh = Math.min(left, Math.max(0, EXAM_NEW - ev.filter(e => e.detail && e.detail.fresh).length)), alt = Math.min(due, Math.max(0, Engine.ROUND.maxCards - heute - fresh));
   return { n: words.length, left, due, fresh, alt, heute, gestaut: due > alt, rest: fresh + alt, done: !(fresh + alt) };
@@ -488,7 +518,7 @@ function weakSpots(limit) {
       out.push({ kind: "subtopic", id: st.id, label: st.title, sub: (ex ? ex.fach + " · " : "") + (t ? t.title : ""), pct: m.score, errors: m.recentErrors, daysSince: m.daysSince, mistakes: recentMistakes(st.id, 2), href: "#/trainer/start?mode=topic&sub=" + st.id });
     });
     activeCols().forEach(c => {
-      const cards = cardsOf(c.id); const tr = cards.filter(Engine.isTrouble).length; if (!tr) return;
+      const cards = offene(cardsOf(c.id)); const tr = cards.filter(Engine.isTrouble).length; if (!tr) return;
       const st = Engine.vocabStats(cards, Date.now());
       out.push({ kind: "collection", id: c.id, label: c.name, sub: "Vokabeln · " + groupName(c.source_language) + " · " + plural(tr, "Fehlerkarte", "Fehlerkarten"), pct: st.mastery, errors: tr, href: "#/trainer/start?mode=errors&col=" + c.id });
     });

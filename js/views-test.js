@@ -77,7 +77,7 @@ function importModal(colId) {
   const preview = () => {
     const p = parsed(); const el = document.getElementById("im_prev"); const go = document.getElementById("im_go");
     go.disabled = !p.fresh.length; go.textContent = p.fresh.length ? plural(p.fresh.length, "Vokabel", "Vokabeln") + " hinzufügen" : "Hinzufügen";
-    el.innerHTML = (p.fresh.length ? '<div class="list" style="max-height:220px;overflow:auto">' + p.fresh.slice(0, 200).map(x => '<div class="vrow" style="grid-template-columns:1fr 1fr"><span class="vt">' + esc(x.begriff) + '</span><span class="vb">' + esc(x.bedeutung) + '</span></div>').join("") + '</div>' : '') +
+    el.innerHTML = (p.fresh.length ? '<div class="list" style="max-height:220px;overflow:auto">' + p.fresh.slice(0, 200).map(x => '<div class="vr"><div class="vr-m nur"><span class="vt">' + esc(x.begriff) + '</span><span class="vb">' + esc(x.bedeutung) + '</span></div></div>').join("") + '</div>' : '') +
       '<p class="hint" style="margin-top:var(--s3)">' + (p.fresh.length ? plural(p.fresh.length, "Vokabel erkannt", "Vokabeln erkannt") : "Noch nichts erkannt") +
       (p.dup.length ? " · " + plural(p.dup.length, "ist schon drin", "sind schon drin") : "") +
       (p.skipped.length ? ' · <span style="color:var(--orange)">' + plural(p.skipped.length, "Zeile", "Zeilen") + ' ohne Trenner: „' + esc(p.skipped.slice(0, 2).join("“, „")) + '“</span>' : "") + '</p>';
@@ -122,8 +122,7 @@ function testSchedule(k) {
 function testWordRow(v, k) {
   const p = Math.round(Engine.recallProbability(v, testDayMs(k)) * 100);
   const st = Engine.isNew(v) ? ["noch nicht gelernt", "var(--text-3)"] : v.last_result === "wrong" ? ["zuletzt falsch", "var(--orange)"] : Engine.isTestSecure(v, testDayMs(k)) ? ["sitzt · " + p + " % am Testtag", "var(--green)"] : [p + " % am Testtag", "var(--accent)"];
-  const sg = Engine.stageOf(v);
-  return '<button class="vrow" data-editvo="' + esc(v.id) + '"><span class="vt">' + esc(v.begriff) + '</span><span class="vb">' + esc(v.bedeutung) + '</span><span class="t-cap vstat" style="color:' + st[1] + '">' + st[0] + '</span><span class="stage ' + sg.key + '">' + sg.label + '</span></button>';
+  return vocabRow(v, false, istFertig(v) ? '' : '<span class="t-cap vr-c" style="color:' + st[1] + '">' + st[0] + '</span>');
 }
 function testDetail(k) {
   const d = daysUntil(k.datum), past = d < 0 || k.punkte != null;
@@ -172,7 +171,7 @@ function bindTestDetail(k) {
   document.querySelectorAll("#vt_import").forEach(b => b.onclick = () => importModal(col.id));
   document.querySelectorAll("#vt_add").forEach(b => b.onclick = () => vocabModal(null, col.id));
   document.querySelectorAll("[data-vtdir]").forEach(b => b.onclick = () => { lsSet("lc_vtdir_" + k.id, b.dataset.vtdir); route(); });
-  document.querySelectorAll("[data-editvo]").forEach(b => b.onclick = () => { const v = STATE.vo.find(x => String(x.id) === b.dataset.editvo); if (v) vocabModal(v); });
+  bindWortliste();
   const d = q("vt_del2"); if (d) d.onclick = async () => {
     if (!confirm("Vokabeltest löschen? Die Vokabeln selbst bleiben in der Sammlung.")) return;
     try { await sbDelete("klausuren", k.id); STATE.kl = STATE.kl.filter(x => x.id !== k.id); bump(); location.hash = "#/lernplan"; toast("Test gelöscht"); }

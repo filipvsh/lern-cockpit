@@ -2,7 +2,8 @@
 
 ```
 UI            index.html        Shell, Designsystem (CSS), Schulseiten (Aufgaben, Stundenplan, Noten, Infos)
-              js/app.js         Anmeldung, Dashboard, Vokabeln, Trainer-Start, Router, Start
+              js/views-vokabeln.js  Vokabeln: Heute, Sammlungen, Wortliste, Schnell-Check, Bearbeiten
+              js/app.js         Anmeldung, Dashboard, Trainer-Start, Router, Start
               js/views-learn.js Lernplan, KI, Fortschritt, Einstellungen
               js/trainer.js     Trainings-Session: Darstellung + Steuerung
 Business      js/engine.js      reine Logik: Antwortprüfung, Spaced Repetition, Timer, Lernstand, Planer

@@ -64,7 +64,7 @@ function kmAction(k, what) {
   const [kind, arg, arg2] = what.split(":");
   if (kind === "vocab") startTraining(kmVocabStart(k));
   else if (kind === "vok" && arg) startTraining(Object.assign(kmVocabStart(k), { vmix: arg }));
-  else if (kind === "vok") vocabChooser(examVocab(k), daysUntil(k.datum), vmix => startTraining(Object.assign(kmVocabStart(k), { vmix })));
+  else if (kind === "vok") vocabChooser(offene(examVocab(k)).length ? offene(examVocab(k)) : examVocab(k), daysUntil(k.datum), vmix => startTraining(Object.assign(kmVocabStart(k), { vmix })));
   else if (kind === "physik") location.hash = "#/kurs/physik";
   else if (kind === "training") location.hash = trHref(kursById(arg), arg2);
   else if (kind === "kurs") location.hash = "#/kurs/" + arg;
@@ -107,7 +107,7 @@ function kmNebenbei(k) {
 
 /* ---------- Überblick: was heute dran ist + Fortschritt ---------- */
 function kmSteps(k) {
-  const out = []; const words = examVocab(k), wd = words.length ? dayStatus(words) : null, neu = words.filter(Engine.isNew).length;
+  const out = []; const words = examVocab(k), off = offene(words), wd = words.length ? dayStatus(off) : null, neu = off.filter(Engine.isNew).length;
   // 0. Wörter zu dieser Klausur, solange welche neu oder fällig sind
   if (wd && (wd.due || neu)) out.push({ go: "vocab", title: "Vokabeln lernen", sub: [wd.due ? plural(wd.due, "Wiederholung", "Wiederholungen") : "", neu ? neu + " noch neu" : ""].filter(Boolean).join(" · "), main: true });
   // 1. Video, das noch fehlt (erst verstehen, dann üben)
@@ -118,7 +118,7 @@ function kmSteps(k) {
     else if (nx) out.push({ go: "tab:checkliste", title: "Checkliste: " + nx.short, sub: c.items.filter(i => (c.st || {})[i.nr] === "ok").length + " von " + c.items.length + " Punkten „Kann ich“", main: !out.some(x => x.main) }); }
   if (words.length) {
     if (!wd.due && !neu) out.push({ go: "vocab", title: "Vokabeln lernen", sub: "Alles wiederholt – freiwillig festigen", main: false });
-    if (words.length >= 4) out.push({ go: "lesson", title: "Lektion (wie Duolingo)", sub: "Bilder, Paare, Lücken, Sätze bauen, Hören", main: false });
+    if (offene(words).length >= 4) out.push({ go: "lesson", title: "Lektion (wie Duolingo)", sub: "Bilder, Paare, Lücken, Sätze bauen, Hören", main: false });
   } else if (KM_LANG.test(k.fach)) out.push({ go: "tab:vokabeln", title: "Vokabeln festlegen", sub: "Welche Sammlungen kommen in der Klausur dran?", main: true });
   if (!subsOfExam(k.id).length) out.push({ go: "setup", title: "Themen festlegen", sub: "Was kommt dran? Dann baut die App die Übungen." , main: !out.some(x => x.main) });
   else weakestSubs(k, 2).forEach(st => { const m = masteryOf(st.id).score; out.push({ go: "topic:" + st.id, title: st.title, sub: m == null ? "Noch nicht geübt" : m + " % sicher", main: false }); });
@@ -144,7 +144,7 @@ function kmTiles(k) {
     if (co.terms) out.push(T("kurs-terms:" + co.id, "🔤", co.termLabel || "Fachbegriffe", co.chapters.reduce((a, ch) => a + (ch.terms || []).length, 0) + " Begriffe · eintippen"));
     out.push(T("kurs-sheet:" + co.id, "📋", "Merkblatt", co.terms ? "alles Wichtige auf einer Seite" : "alle Formeln & Diagramme"), T("kurs-test:" + co.id, "📝", "Probe-Klausur", "mit Note")); }
   if (k.fach === "Französisch") out.push(T("drill", "👢", "Grammatik-Drill", "acheter, mettre, ce/cet …"), T("tab:grammatik", "📘", "Grammatik", "kurz erklärt"), T("tab:schreiben", "✍️", "Schreiben", "Texte mit Feedback"));
-  if (words.length >= 4) out.push(T("lesson", "🦉", "Lektion", "wie Duolingo"));
+  if (offene(words).length >= 4) out.push(T("lesson", "🦉", "Lektion", "wie Duolingo"));
   if (kmHasVocab(k) && words.length) out.push(T("tab:spiele", "🎮", "Spiele", "kurz zwischendurch"));
   if (vids.length) out.push(T("tab:videos", "▶️", "Videos", vids.filter(v => videoSeen()[v.id]).length + " von " + vids.length + " gesehen"));
   out.push(T("tab:themen", "🧩", "Themen & Übungen", subs.length ? plural(subs.length, "Thema", "Themen") : "festlegen"));
@@ -163,7 +163,7 @@ function kmRecommend(k) {
     return nx ? { go: "kurs-crash:" + co.id, title: "Crashkurs: alles einmal durch", sub: "Block " + (co.chapters.indexOf(nx) + 1) + " von " + co.chapters.length + ": " + nx.short + " – kurz Input, dann 8 Aufgaben" } : { go: "kurs-test:" + co.id, title: "Probe-Klausur", sub: "Crashkurs geschafft – jetzt testen, dann schlafen" }; }
   // Lernkurs mit Lernplan: heutige (oder nächste) Aufgabe
   if (co && co.terms && co.plan) { const day = co.plan.find(p => p.d === todayISO()) || co.plan.find(p => p.d > todayISO());
-    if (day) return { go: "kurs:" + co.id, title: "Lernplan " + (day.d === todayISO() ? "heute" : fmtDL(day.d)) + ": " + day.title, sub: day.tasks.map(t => t.t).join(" · ") }; }
+    if (day) return { go: "kurs:" + co.id, title: "Lernplan " + (day.d === todayISO() ? "heute" : fmtDL(day.d)) + ": " + day.title, sub: day.tasks.map(t => String(t.t).replace(/\*\*/g, "")).join(" · ") }; }
   // Lernplan: heutige (oder nächste) offene Aufgabe zuerst
   const c = klCheck(k.id); const day = c && kcPlanToday(c);
   if (day) { const done = c.planDone || {}; const i = day.tasks.findIndex((x, j) => !done[day.d + "|" + j]);
@@ -171,7 +171,7 @@ function kmRecommend(k) {
     if (i >= 0) { const x = day.tasks[pi >= 0 ? pi : i]; return { go: x.practice && x.nr ? "kcp:" + x.nr : x.nr ? "kco:" + x.nr : x.fehler ? "fehler" : "tab:checkliste", title: "Lernplan " + (day.d === todayISO() ? "heute" : fmtDL(day.d)) + ": " + day.title, sub: x.t.replace(/\*\*/g, "") + (x.practice ? " – 10 Aufgaben" : "") }; } }
   const st = kmSteps(k).filter(s => s.go !== "tab:checkliste" && s.go !== "setup")[0];
   if (st) return st;
-  if (words.length) { const r = vocabRecommend(vocabMixStats(words), daysUntil(k.datum)); if (r) return { go: "vok:" + r.kind, title: "Vokabeln · " + VMIX[r.kind][0], sub: r.why }; }
+  if (words.length) { const r = vocabRecommend(vocabMixStats(offene(words)), daysUntil(k.datum)); if (r) return { go: "vok:" + r.kind, title: "Vokabeln · " + VMIX[r.kind][0], sub: r.why }; }
   return null;
 }
 function kmStart(k) {
@@ -191,15 +191,16 @@ function kmStart(k) {
 function kmVokabeln(k) {
   const cols = linkedCollections(k); const words = examVocab(k);
   if (!cols.length) return '<div class="card">' + emptyState("vokabeln", "Noch keine Vokabeln verknüpft", "Wähle die Sammlungen, die in der Klausur drankommen. Dein Lernstand bleibt erhalten.", '<button class="btn primary sm" id="km_link">Sammlungen wählen</button>') + '</div>';
-  const d = dayStatus(words);
-  const start = '<div class="card km-go"><div><h2 style="margin:0">' + plural(words.length, "Wort", "Wörter") + '</h2><div class="t-sub">' + (d.open ? [d.due ? plural(d.due, "Wiederholung", "Wiederholungen") : "", words.filter(Engine.isNew).length ? words.filter(Engine.isNew).length + " neu" : ""].filter(Boolean).join(" · ") : "Heute alles wiederholt – Zusatzrunde geht immer") + '</div></div>' +
+  const off = offene(words), d = dayStatus(off);
+  const start = '<div class="card km-go"><div><h2 style="margin:0">' + plural(words.length, "Wort", "Wörter") + '</h2><div class="t-sub">' + (d.open ? [d.due ? plural(d.due, "Wiederholung", "Wiederholungen") : "", off.filter(Engine.isNew).length ? off.filter(Engine.isNew).length + " neu" : ""].filter(Boolean).join(" · ") : "Heute alles wiederholt – Zusatzrunde geht immer") + '</div></div>' +
     '<div class="seg vl-dir">' + VL_DIRS.map(([key, t]) => '<button class="' + (vlDir() === key ? "on" : "") + '" data-vldir="' + key + '">' + t + '</button>').join("") + '</div>' +
     '<button class="btn primary lg" data-kmgo="vocab">' + ICO.play + 'Vokabelrunde starten</button></div>';
   const colsHtml = '<div class="card"><div class="km-row-h"><h2 style="margin:0">Sammlungen</h2><button class="btn sm" id="km_link">Ändern</button></div><div class="list" style="margin-top:var(--s3)">' + cols.map(c => '<a class="li" href="#/vokabeln/' + esc(c.id) + '"><div class="li-main"><div class="li-title">' + esc(c.name) + '</div><div class="li-sub mini-stages">' + miniStages(cardsOf(c.id)) + '</div></div><span class="chev">' + ICO.chev + '</span></a>').join("") + '</div>' + stageBar(words) + '</div>';
-  const list = '<details class="card km-words"><summary>Alle Wörter ansehen (' + words.length + ')</summary><div class="km-wl">' + words.map(v => { const st = Engine.stageOf(v); return '<div class="km-w"><span class="sb-legend km-dot" title="' + esc(st.label) + '"><i class="' + st.key + '"></i></span><b>' + esc(v.begriff) + '</b><span>' + esc(v.bedeutung) + '</span></div>'; }).join("") + '</div></details>';
+  const list = '<details class="card km-words"><summary>Alle Wörter ansehen (' + words.length + ')</summary><p class="t-sub">Kreis antippen: abhaken. Wort antippen: ändern.</p>' + wortListe(words, cols.length > 1) + '</details>';
   return start + colsHtml + list;
 }
 function bindKmVokabeln(k) {
+  bindWortliste();
   document.querySelectorAll("[data-vldir]").forEach(b => b.onclick = async () => { await setSetting("vl_dir", b.dataset.vldir); document.querySelectorAll("[data-vldir]").forEach(x => x.classList.toggle("on", x === b)); });
 }
 function kmLinkModal(k) {
@@ -222,6 +223,7 @@ function kmLinkModal(k) {
 /* ---------- Spiele: nur mit den Wörtern dieser Klausur ---------- */
 function kmSpiele(k) {
   const sc = "exam:" + k.id; const fr = hasFrench(sc);
+  if (!gameCards(sc).length && examVocab(k).length) return '<div class="card">' + emptyState("check", "Alle Wörter abgehakt", "Zum Spielen brauchst du offene Wörter. Unter „Vokabeln“ kannst du welche wieder öffnen.") + '</div>';
   if (!gameCards(sc).length) return '<div class="card">' + emptyState("vokabeln", "Noch keine Wörter", "Verknüpfe zuerst die Vokabeln dieser Klausur.", '<button class="btn primary sm" id="km_link">Sammlungen wählen</button>') + '</div>';
   const keys = Object.keys(GAMES).filter(g => fr || (!GAMES[g].fr && g !== "artikel"));
   const order = fr ? ["verben", "artikel", "pronomen", "hoeren", "blitz", "memory", "salat"] : keys;
