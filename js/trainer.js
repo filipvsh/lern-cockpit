@@ -145,7 +145,7 @@ function buildSessionFromConfig(cfg) {
       label = " · Zusatzrunde"; extraRound = true;
     }
     round = Engine.buildRound(q, { direction: dir }); items = round.items;
-    label = (col ? col.name : vk ? vk.fach + "-Klausur · Vokabeln" : cfg.group && GROUPS[cfg.group] ? GROUPS[cfg.group].name : cfg.lang ? langName(cfg.lang) : "Vokabeln") + label; if (cfg.ref_col && colById(cfg.ref_col)) label = colById(cfg.ref_col).name + " · Auswahl"; scope = { collection_id: col ? col.id : cfg.ref_col || null, exam_id: vk ? vk.id : null, subject: col ? langName(col.source_language) : vk ? vk.fach : cfg.lang ? langName(cfg.lang) : null };
+    label = (col ? col.name : vk ? vk.fach + "-Klausur" : cfg.group && GROUPS[cfg.group] ? GROUPS[cfg.group].name : cfg.lang ? langName(cfg.lang) : "Vokabeln") + label; if (cfg.ref_col && colById(cfg.ref_col)) label = colById(cfg.ref_col).name + " · Auswahl"; scope = { collection_id: col ? col.id : cfg.ref_col || null, exam_id: vk ? vk.id : null, subject: col ? langName(col.source_language) : vk ? vk.fach : cfg.lang ? langName(cfg.lang) : null };
   } else if (cfg.mode === "errors") {
     const cards = Engine.buildVocabQueue(pool, { mode: "errors", limit: count });
     const exItems = troubleExercises().filter(e => !st || e.subtopic_id === st.id).slice(0, 8).map(e => { const s = subById(e.subtopic_id); return Engine.exerciseItem(e, s, s && topicById(s.topic_id)); });
@@ -175,13 +175,13 @@ function buildSessionFromConfig(cfg) {
     label = (ex ? ex.fach + " · " : "") + (t ? t.title : ex ? klTitle(ex) : "Prüfung");
     scope = { exam_id: ex ? ex.id : null, topic_id: t ? t.id : null, subject: ex ? ex.fach : null };
   } else if (cfg.mode === "test" || cfg.mode === "testexam") {
-    const k = klById(cfg.exam_id); const cards = k ? testCards(k) : [];
+    const k = klById(cfg.exam_id), cards = k ? testCards(k) : [], off = offene(cards).length ? offene(cards) : cards;
     const tdir = cfg.direction || (k ? testDir(k.id) : "reverse");
     if (cfg.mode === "test") {
-      let q = k ? Engine.testQueue(cards, { now, daysLeft: daysUntil(k.datum), testDay: testDayMs(k) }) : [];
+      let q = k ? Engine.testQueue(off, { now, daysLeft: daysUntil(k.datum), testDay: testDayMs(k) }) : [];
       // Höchstens ROUND.maxNew neue Wörter pro Runde – der Rest kommt in der nächsten Runde
       let nNew = 0; q = q.filter(c => !Engine.isNew(c) || nNew++ < Engine.ROUND.maxNew).slice(0, Engine.ROUND.maxCards);
-      if (!q.length) { q = (offene(cards).length ? offene(cards) : cards).filter(c => !Engine.isNew(c)).map(v => [v, Engine.recallProbability(v, testDayMs(k))]).sort((a, b) => a[1] - b[1]).slice(0, 10).map(x => x[0]); label = " · Zusatzrunde"; extraRound = true; }
+      if (!q.length) { q = off.filter(c => !Engine.isNew(c)).map(v => [v, Engine.recallProbability(v, testDayMs(k))]).sort((a, b) => a[1] - b[1]).slice(0, 10).map(x => x[0]); label = " · Zusatzrunde"; extraRound = true; }
       round = Engine.buildRound(q, { direction: tdir }); items = round.items;
     } else {
       items = Engine.shuffle(cards).slice(0, 80).map((c, i) => vocabItem(c, Engine.pickDir(tdir, i)));
@@ -208,14 +208,18 @@ function buildSessionFromConfig(cfg) {
     s.cfg = Object.assign({}, cfg, { force: undefined, extra: undefined });
     s.stageBefore = {}; Object.keys(round.prog).forEach(id => { const c = cardById(id); if (c) s.stageBefore[id] = Engine.stageOf(c).n; });
   }
-  s.abgehakt = [...new Set(items.filter(i => i.vocab_id != null).map(i => String(i.vocab_id)))].filter(id => { const c = cardById(id); return c && istFertig(c); });   // „Trotzdem üben“: die kommen dran
+  s.abgehakt = [...new Set(items.flatMap(i => i.vocab_ids || (i.vocab_id != null ? [i.vocab_id] : [])).map(String))].filter(id => { const c = cardById(id); return c && istFertig(c); });   // „Trotzdem üben“: die kommen dran
   s.masteryBefore = {}; items.forEach(i => { if (i.subtopic_id) s.masteryBefore[i.subtopic_id] = masteryOf(i.subtopic_id).score; });
   if (cfg.mode === "mock") { s.mockOwn = true; if (scope.exam_id != null) subsOfExam(scope.exam_id).forEach(st => { s.masteryBefore[st.id] = masteryOf(st.id).score; }); }
   s.planKey = cfg.planKey || null;
   return s;
 }
 function startTraining(cfg) {
-  if (tsActive() && !cfg.force) { askReplaceSession(cfg); return; }
+  if (tsActive() && !cfg.force) {
+    // Nur geöffnet, noch nichts gemacht: ohne Rückfrage neu
+    if (TS.round && !TS.index && !TS.answers.length) tsFinish("abandoned", true).then(() => startTraining(Object.assign({}, cfg, { force: true }))); else askReplaceSession(cfg);
+    return;
+  }
   const s = buildSessionFromConfig(cfg);
   if (s.mode !== "free" && !s.items.length) { toast(emptyReason(cfg), true); return; }
   TS = s; UI = {}; tsSave();
@@ -364,7 +368,9 @@ function stageHead(item) {
 }
 /** Wort seit dem Start der Runde abgehakt (im Fenster, in der Liste, am anderen Gerät) oder gelöscht: kommt nicht mehr dran */
 function entfallen(item) {
-  if (!TS.feedback || item.vocab_id == null || !STATE.vo.length) return false;
+  if (!TS.feedback || !STATE.vo.length) return false;
+  if (item.vocab_ids) return item.vocab_ids.some(id => { const c = cardById(id); return !c || (istFertig(c) && !(TS.abgehakt || []).includes(String(id))); });
+  if (item.vocab_id == null) return false;
   const id = String(item.vocab_id), card = cardById(id);
   if (!card) { if (TS.prog) delete TS.prog[id]; TS.items = TS.items.filter((x, i) => i <= TS.index || String(x.vocab_id) !== id); return true; }
   if (!istFertig(card) || (TS.abgehakt || []).includes(id)) return false;
@@ -397,7 +403,7 @@ function copyField(answers, label) { return '<input id="vc" class="answer-input 
 function bindCopy(answers, lang, onOk) {
   const inp = document.getElementById("vc"); if (!inp) return;
   const test = () => { UI.copy = inp.value; const ok = Engine.checkAnswer(inp.value, answers, lang).verdict === "correct"; inp.classList.toggle("ok", ok); onOk(ok); };
-  inp.oninput = test; test(); setTimeout(() => inp.focus(), 30);
+  inp.oninput = test; test(); setTimeout(() => { inp.focus(); const f = inp.closest(".fb"); if (f) f.scrollIntoView({ block: "nearest" }); }, 30);   // samt Akzent-Tasten über der Fußleiste
 }
 function cardExtras(card) {
   return (card.example_sentence ? '<div class="t-sub" style="margin-top:var(--s3)">' + esc(card.example_sentence) + '</div>' : '') +
@@ -417,7 +423,7 @@ function renderStudy(item) {
 /** Knöpfe an der Karte: vorlesen (nur wenn es die Lösung nicht verrät), ändern, abhaken. Im Prüfungsmodus keine */
 function kartenKnoepfe(card, ton) {
   if (TS.mode === "exam") return "";
-  return '<div class="kk">' + (ton ? tonKnopf(card) : "") + '<button type="button" class="iconbtn edit" id="kk_edit" aria-label="Wort ändern" title="Wort ändern">' + ICO.edit + '</button>' + (TS.round && Engine.current(TS).kind !== "vocab_study" ? '<button type="button" class="iconbtn edit" id="kk_fertig" aria-label="Kann ich: abhaken" title="Kann ich: abhaken, kommt nicht mehr dran">' + ICO.check + '</button>' : '') + '</div>';
+  return '<div class="kk">' + (ton ? tonKnopf(card) : "") + '<button type="button" class="iconbtn edit" id="kk_edit" aria-label="Wort ändern" title="Wort ändern">' + ICO.edit + '</button>' + (TS.round && Engine.current(TS).kind !== "vocab_study" ? '<button type="button" class="btn sm" id="kk_fertig" title="Abhaken: kommt nicht mehr dran">Kann ich schon</button>' : '') + '</div>';
 }
 function bindKartenKnoepfe(card, item) {
   const q = id => document.getElementById(id), t = document.querySelector("#fxStage .vk-ton"), e = q("kk_edit"), f = q("kk_fertig");
@@ -427,7 +433,10 @@ function bindKartenKnoepfe(card, item) {
 /** Aus der laufenden Runde heraus abhaken: Das Wort ist für die Runde erledigt und kommt auch später nicht mehr */
 function wortAbhaken(card, item) {
   if (!TS || Engine.current(TS) !== item) return;
-  fertigSetzen([card], true); if (TS.round) Engine.roundAfter(TS, item, "known"); toast("„" + card.begriff + "“ abgehakt"); nextItem();
+  const vorher = fertigKopie(), stand = JSON.parse(JSON.stringify({ items: TS.items, prog: TS.prog || null, index: TS.index })), n = TS.answers.length;
+  fertigSetzen([card], true); if (TS.round) Engine.roundAfter(TS, item, "known"); nextItem();
+  // Zurück: Ist seitdem nichts beantwortet, kommt auch die Karte wieder
+  toastZurueck("„" + card.begriff + "“ abgehakt", () => { fertigSpeichern(vorher); if (TS && TS.status === "active" && TS.answers.length === n && stand.index < TS.index) { Object.assign(TS, stand); UI = {}; tsSave(); } neuRuhig(); });
 }
 /** Direkt in die Langzeit-Stufe, nächste Kontrolle in KNOWN_DAYS Tagen (Inhalts-Pakete). Filip selbst hakt mit fertigSetzen ab */
 function markCardKnown(card) {
@@ -749,7 +758,7 @@ function renderRoundSummary(sum, mins) {
   const ids = Object.keys(TS.prog || {}); const cards = ids.map(cardById).filter(Boolean);
   const up = cards.filter(c => Engine.stageOf(c).n > (TS.stageBefore[c.id] || 0)).length;
   const fresh = ids.filter(id => TS.prog[id].fresh).length;
-  const weg = ids.filter(id => TS.prog[id].known).length, sofort = ids.filter(id => !TS.prog[id].known && !TS.prog[id].wrong).length;
+  const weg = ids.filter(id => TS.prog[id].known).length, sofort = ids.filter(id => !TS.prog[id].wrong && (!TS.prog[id].known || TS.prog[id].echt)).length;
   const k = TS.test ? klById(TS.scope.exam_id) : null; const col = TS.scope.collection_id ? colById(TS.scope.collection_id) : null;
   const cfg0 = TS.cfg || {}, vk = cfg0.exam_vocab != null ? klById(cfg0.exam_vocab) : null;
   const pool = k ? testCards(k) : cfg0.ids ? cfg0.ids.map(cardById).filter(Boolean) : col ? cardsOf(col.id) : vk ? examVocab(vk) : cfg0.group ? groupPool(cfg0.group) : cfg0.lang ? langPool(cfg0.lang, cfg0.rest) : cfg0.plan ? planCards() : activeCards();
@@ -765,8 +774,8 @@ function renderRoundSummary(sum, mins) {
   setStage('<div class="fx-done"><div class="done-mark">' + ICO.check + '</div><div class="eyebrow">' + esc(modeName()) + ' · ' + esc(TS.label) + '</div><h2 class="fx-title" style="margin-top:var(--s3)">' + (TS.extra ? "Zusatzrunde geschafft" : "Runde geschafft") + '</h2>' +
     '<p class="lead" style="margin:var(--s3) auto 0">' + esc(nextTxt) + '</p></div>' +
     '<div class="rs"><div><b>' + ids.length + '</b><span>' + (ids.length === 1 ? "Wort" : "Wörter") + (fresh ? ', ' + fresh + ' neu' : '') + (weg ? ', ' + weg + ' abgehakt' : '') + '</span></div><div><b>' + sofort + '</b><span>sofort richtig</span></div><div><b>' + (up || mins) + '</b><span>' + (up ? "eine Stufe höher" : "Min.") + '</span></div></div>' +
-    '<div class="card" style="margin-top:var(--s4)"><h2>' + esc(name) + '</h2>' + (vk ? '<p class="t-sub" style="margin:0 0 var(--s3)">' + (paket.n - paket.left) + ' von ' + paket.n + ' Wörtern gelernt' + (paket.left ? ', ' + paket.left + ' noch neu' : '') + '</p>' : '') + stageBar(pool) + '</div>' +
-    (TS.test ? testReviewList() : schwer.length ? '<div class="card tight" style="margin-top:var(--s4)"><h2>Schau dir die nochmal an</h2>' + wortListe(schwer, true) + '</div>' : ''),
+    '<div class="card" style="margin-top:var(--s4)"><h2>' + esc(name) + '</h2>' + stageBar(pool) + '</div>' +
+    (TS.test ? testReviewList() : schwer.length ? '<div class="card tight" style="margin-top:var(--s4)"><h2>Schau dir die nochmal an</h2>' + wortListe(schwer, new Set(schwer.map(c => c.collection_id)).size > 1) + '</div>' : ''),
     '<button class="btn" id="sm_close">Schließen</button><span class="grow"></span>' + (day.open && !(TS.planKey && planDone) ? '<button class="btn primary lg" id="sm_again">' + ICO.play + 'Nächste Runde</button>' : nextPlan ? '<button class="btn primary lg" id="sm_next">Weiter: ' + esc(nextPlan.title) + '</button>' : '<button class="btn primary lg" id="sm_done">Fertig</button>'));
   document.getElementById("sm_close").onclick = leaveTrainer;
   const nx = document.getElementById("sm_next"); if (nx) nx.onclick = () => { TS = null; UI = {}; tsSave(); startPlanItem(nextPlan); };

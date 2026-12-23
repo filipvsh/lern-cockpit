@@ -384,7 +384,7 @@
     const recall = (retry, d) => ({ kind: "vocab", key: "v:" + item.vocab_id, vocab_id: item.vocab_id, direction: d || item.direction, retry: !!retry });
     if (outcome === "studied") { insertAt(s, ROUND.gapStudy, recall(false)); return s; }
     // „Kenne ich schon“: Wort ist für diese Runde erledigt, spätere Abfragen fallen weg
-    if (outcome === "known") { p.got = p.need; p.known = true; s.items = s.items.filter((it, i) => i <= s.index || it.vocab_id !== item.vocab_id); return s; }
+    if (outcome === "known") { if (!p.known) p.echt = p.got; p.got = p.need; p.known = true; s.items = s.items.filter((it, i) => i <= s.index || it.vocab_id !== item.vocab_id); return s; }
     if (outcome === "wrong") { p.wrong++; insertAt(s, ROUND.gapWrong, recall(true)); return s; }
     p.got++;
     if (p.both) { p.dirs = p.dirs || []; if (!p.dirs.includes(item.direction)) p.dirs.push(item.direction); }

@@ -1907,6 +1907,30 @@ await scenario("In der Runde: Wort ändern, Getipptes bleibt, Akzent antippen, a
   await page.evaluate(c => { TS = null; startTraining({ mode: "exam", collection_id: c, direction: "reverse" }); }, col); await page.waitForTimeout(400); assert.ok(!(await page.$("#kk_edit")), "Prüfungsmodus ohne Hilfen"); await ctx.close();
 });
 
+await scenario("Abhaken ist überall umkehrbar; Schnell-Check geht weiter; leere Runde fragt nicht nach; Tippziele groß genug", async () => {
+  const b = new MockBackend(); b.db.vokabeln.push(...V1(6)); const { ctx, page } = await open(b, { viewport: { width: 390, height: 844 } }); await login(page); await page.waitForFunction(() => !SYNCING && STATE.syncedAt);
+  const col = b.db.vocab_collections.find(c => c.name === "Leçon 1").id, fertig = id => page.evaluate(id => istFertig(cardById(id)), id), dran = () => page.evaluate(() => String(Engine.current(TS).vocab_id));
+  await page.evaluate(c => { cardsOf(c).forEach(v => Object.assign(v, { reps: 2, interval_days: 2, next_review_at: "2026-01-01T00:00:00.000Z" })); bump(); startTraining({ mode: "vocab", collection_id: c, direction: "reverse" }); }, col);
+  // In der Runde: Rückgängig holt die Karte zurück
+  await page.waitForSelector("#kk_fertig"); const w = await dran(); await page.click("#kk_fertig"); await page.waitForFunction(id => String(Engine.current(TS).vocab_id) !== id, w); assert.ok(await fertig(w));
+  const lage = await page.evaluate(() => { const t = document.getElementById("toast").getBoundingClientRect(), f = document.querySelector(".fx-actions").getBoundingClientRect(); return t.bottom <= f.top + 1; }); assert.ok(lage, "Meldung liegt nicht auf den Knöpfen");
+  await page.click(".toast-b"); await page.waitForFunction(id => String(Engine.current(TS).vocab_id) === id, w); assert.ok(!(await fertig(w))); assert.equal(await page.evaluate(() => Engine.roundProgress(TS).doneWords), 0);
+  // Noch nichts beantwortet: Eine andere Runde startet ohne Rückfrage
+  const alt = await page.evaluate(() => TS.id); await page.evaluate(c => startTraining({ mode: "vocab", collection_id: c, direction: "forward" }), col); await page.waitForFunction(id => TS && TS.id !== id && TS.status === "active", alt); assert.ok(!(await page.$("#rp_new")));
+  await page.fill("#va", "falsch"); await page.click("#va_check"); await page.waitForSelector("#vc"); await page.waitForTimeout(120); assert.ok(await page.evaluate(() => { const y = [...document.querySelectorAll(".fb [data-akz]")].map(b => b.getBoundingClientRect()); return !y.length || (y.every(r => r.top === y[0].top) && y[0].bottom <= document.querySelector(".fx-actions").getBoundingClientRect().top); }), "Akzente in einer Zeile, über der Fußleiste");
+  await page.evaluate(c => startTraining({ mode: "vocab", collection_id: c }), col); await page.waitForSelector("#rp_new"); await page.click("#mclose"); await page.evaluate(() => { TS = null; tsSave(); });
+  // Fenster „Wort ändern“: Abbrechen zeigt den Weg zurück
+  await go(page, "#/vokabeln/" + col); await page.click('[data-editvo="700"]'); await page.click("#e_known"); await page.click("#e_cancel"); assert.ok(await fertig("700")); await page.click(".toast-b"); assert.ok(!(await fertig("700")), "Rückgängig nach Abbrechen");
+  // Schnell-Check verlassen und wiederkommen, auch nach dem Neuladen
+  await go(page, "#/vokabeln/" + col + "?check=1"); for (let i = 0; i < 2; i++) { await page.click("#vc_um"); await page.click("#vc_nein"); } const nein = await page.evaluate(() => VC.nein.slice()); await go(page, "#/vokabeln/" + col); await page.reload(); await page.waitForFunction(() => typeof STATE !== "undefined" && !SYNCING && STATE.syncedAt);
+  await go(page, "#/vokabeln/" + col + "?check=1"); await page.waitForSelector("#vc_card"); assert.match(await page.textContent(".vc-h"), /3 von 6/); assert.deepEqual(await page.evaluate(() => VC.nein), nein); await page.click("#vc_neu"); assert.match(await page.textContent(".vc-h"), /1 von 6/);
+  // Wieder öffnen: Die Liste bleibt aufgeklappt, der Name steht in der Meldung
+  await page.evaluate(() => activeCols().slice(0, 3).forEach(c => sammlungFertigSetzen(c.id, true))); await go(page, "#/vokabeln"); await page.click("#vok_fertig summary"); const vor = await page.$$eval("[data-fertigauf]", x => x.length);
+  const hoch = await page.$$eval("#vok_fertig .btn, #vok_fertig a.li-main, .vl-head .seg button", x => x.map(e => Math.round(e.getBoundingClientRect().height))); assert.ok(hoch.every(h => h >= 36), "Tippziele: " + hoch);
+  await page.click("[data-fertigauf]"); assert.equal(await page.$$eval("[data-fertigauf]", x => x.length), vor - 1); assert.ok(await page.evaluate(() => document.getElementById("vok_fertig").open), "bleibt offen"); assert.match(await page.textContent("#toast"), /„.+“ wieder offen/);
+  await ctx.close();
+});
+
 await scenario("Abgehaktes bleibt weg: laufende Runde, Spiele, Gemischt, Tagesplan, Auswahl, Fortschritt, Escape, gelöschtes Wort", async () => {
   const b = new MockBackend(); b.db.vokabeln.push(...V1(9)); const { ctx, page } = await open(b, { viewport: { width: 390, height: 844 } }); await login(page); await page.waitForFunction(() => !SYNCING && STATE.syncedAt);
   const col = b.db.vocab_collections.find(c => c.name === "Leçon 1").id, offenZu = () => page.evaluate(() => sammlungFertigSetzen(STATE.vo.find(v => +v.id === 700).collection_id, false));
@@ -1930,8 +1954,17 @@ await scenario("Abgehaktes bleibt weg: laufende Runde, Spiele, Gemischt, Tagespl
   assert.deepEqual(await page.evaluate(c => TS.items.filter(i => i.vocab_id != null && cardById(i.vocab_id).collection_id !== c).length, col), 0, "keine Wörter aus anderen Fächern");
   assert.ok(await page.evaluate(c => { TS = null; tsSave(); cardsOf(c).forEach(v => Object.assign(v, { reps: 0, next_review_at: null, last_reviewed_at: null, status: "new" })); bump(); return collectionMastery(c) > 0.5; }, col), "abgehakt zählt für die Bereitschaft");
   // Tagesplan: Zahl sinkt mit einzelnen Haken, die Reihenfolge bleibt
-  await offenZu(); await reif(); await page.evaluate(() => { upcomingKL().forEach(k => { k.vokabel_lektionen = []; }); bump(); }); const plan = () => page.evaluate(() => { const p = todayPlan(); return { titel: (p.items.find(i => i.kind === "vocab") || {}).title, folge: p.items.map(i => i.key) }; }), p1 = await plan();
+  await offenZu(); await reif(); await page.evaluate(() => { upcomingKL().forEach(k => { k.vokabel_lektionen = []; }); bump(); }); const plan = () => page.evaluate(() => { const p = todayPlan(); return { titel: (p.items.find(i => i.kind === "vocab") || {}).title, done: (p.items.find(i => i.kind === "vocab") || {}).done, folge: p.items.map(i => i.key) }; }), p1 = await plan();
   await page.evaluate(c => fertigSetzen(cardsOf(c).slice(0, 5), true), col); const p2 = await plan(); assert.equal(parseInt(p1.titel) - parseInt(p2.titel), 5, p1.titel + " → " + p2.titel); assert.deepEqual(p2.folge, p1.folge);
+  // Alles abgehakt: Der heute geschaffte Schritt bleibt als erledigt stehen, ohne Übung heute fällt er weg. Ein fälliges Wort wieder geöffnet: Er ist sofort wieder da
+  await page.evaluate(() => { activeCols().forEach(c => sammlungFertigSetzen(c.id, true)); }); const p3 = await plan(); assert.deepEqual([p3.titel, p3.done], ["Vokabeln geübt", true]); await page.evaluate(() => { ES.sessions = ES.sessions.filter(s => s.mode !== "vocab"); localStorage.removeItem("lc_plan_" + todayISO()); bump(); }); assert.equal((await plan()).titel, undefined); await go(page, "#/spiele"); assert.match(await page.textContent("#view"), /Alle Wörter abgehakt/);
+  await page.evaluate(c => fertigSetzen(cardsOf(c).slice(0, 1), false), col); assert.match((await plan()).titel, /^1 fällige Vokabel/); await page.evaluate(() => { activeCols().forEach(c => sammlungFertigSetzen(c.id, false)); });
+  // Vokabeltest: Die Lernrunde fragt nur Offenes. Zuordnung mit einem abgehakten Wort entfällt
+  const test = await page.evaluate(c => { const v = cardsOf(c); fertigSetzen(v.slice(0, 5), true); const k = upcomingKL()[0]; Object.assign(k, { thema: "Vokabeltest: Probe", description: "Vokabeltest", vokabel_lektionen: [colById(c).name], datum: addDays(todayISO(), 3) }); bump(); TS = null; startTraining({ mode: "test", exam_id: k.id, force: true }); return { zu: v.slice(0, 5).map(x => String(x.id)), dran: [...new Set(TS.items.map(i => String(i.vocab_id)))] }; }, col);
+  assert.ok(test.dran.length > 0 && !test.dran.some(id => test.zu.includes(id)), JSON.stringify(test)); assert.deepEqual(await page.evaluate(c => { const v = cardsOf(c), m = Engine.makeMatching(v.slice(5, 8), "reverse"); TS.abgehakt = []; const vorher = entfallen(m); fertigSetzen([v[5]], true); return [vorher, entfallen(m)]; }, col), [false, true]);
+  // Richtig beantwortet und dann abgehakt ist trotzdem „sofort richtig“
+  assert.deepEqual(await page.evaluate(() => { const s = { index: 0, items: [{ vocab_id: "a" }], prog: { a: { need: 3, got: 1, wrong: 0 }, b: { need: 1, got: 0, wrong: 0 } } }; Engine.roundAfter(s, { vocab_id: "a" }, "known"); Engine.roundAfter(s, { vocab_id: "b" }, "known"); return [s.prog.a.echt, s.prog.b.echt]; }), [1, 0]);
+  await page.evaluate(() => { TS = null; tsSave(); });
   // Auswahl aus dem Schnell-Check: Die Zusammenfassung zählt nur diese Wörter
   await offenZu(); const ids = await page.evaluate(c => cardsOf(c).slice(0, 2).map(v => String(v.id)), col); await start({ collection_id: undefined, ids, ref_col: col }); await page.waitForSelector("#va"); await playRoundUI(page); await page.waitForSelector(".done-mark"); assert.ok(!/noch etwas offen/.test(await page.textContent("#fxStage")), "Auswahl ist fertig"); assert.equal(await page.$("#sm_again"), null);
   await ctx.close();

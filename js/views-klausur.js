@@ -118,7 +118,7 @@ function kmSteps(k) {
     else if (nx) out.push({ go: "tab:checkliste", title: "Checkliste: " + nx.short, sub: c.items.filter(i => (c.st || {})[i.nr] === "ok").length + " von " + c.items.length + " Punkten „Kann ich“", main: !out.some(x => x.main) }); }
   if (words.length) {
     if (!wd.due && !neu) out.push({ go: "vocab", title: "Vokabeln lernen", sub: "Alles wiederholt – freiwillig festigen", main: false });
-    if (words.length >= 4) out.push({ go: "lesson", title: "Lektion (wie Duolingo)", sub: "Bilder, Paare, Lücken, Sätze bauen, Hören", main: false });
+    if (offene(words).length >= 4) out.push({ go: "lesson", title: "Lektion (wie Duolingo)", sub: "Bilder, Paare, Lücken, Sätze bauen, Hören", main: false });
   } else if (KM_LANG.test(k.fach)) out.push({ go: "tab:vokabeln", title: "Vokabeln festlegen", sub: "Welche Sammlungen kommen in der Klausur dran?", main: true });
   if (!subsOfExam(k.id).length) out.push({ go: "setup", title: "Themen festlegen", sub: "Was kommt dran? Dann baut die App die Übungen." , main: !out.some(x => x.main) });
   else weakestSubs(k, 2).forEach(st => { const m = masteryOf(st.id).score; out.push({ go: "topic:" + st.id, title: st.title, sub: m == null ? "Noch nicht geübt" : m + " % sicher", main: false }); });
@@ -144,7 +144,7 @@ function kmTiles(k) {
     if (co.terms) out.push(T("kurs-terms:" + co.id, "🔤", co.termLabel || "Fachbegriffe", co.chapters.reduce((a, ch) => a + (ch.terms || []).length, 0) + " Begriffe · eintippen"));
     out.push(T("kurs-sheet:" + co.id, "📋", "Merkblatt", co.terms ? "alles Wichtige auf einer Seite" : "alle Formeln & Diagramme"), T("kurs-test:" + co.id, "📝", "Probe-Klausur", "mit Note")); }
   if (k.fach === "Französisch") out.push(T("drill", "👢", "Grammatik-Drill", "acheter, mettre, ce/cet …"), T("tab:grammatik", "📘", "Grammatik", "kurz erklärt"), T("tab:schreiben", "✍️", "Schreiben", "Texte mit Feedback"));
-  if (words.length >= 4) out.push(T("lesson", "🦉", "Lektion", "wie Duolingo"));
+  if (offene(words).length >= 4) out.push(T("lesson", "🦉", "Lektion", "wie Duolingo"));
   if (kmHasVocab(k) && words.length) out.push(T("tab:spiele", "🎮", "Spiele", "kurz zwischendurch"));
   if (vids.length) out.push(T("tab:videos", "▶️", "Videos", vids.filter(v => videoSeen()[v.id]).length + " von " + vids.length + " gesehen"));
   out.push(T("tab:themen", "🧩", "Themen & Übungen", subs.length ? plural(subs.length, "Thema", "Themen") : "festlegen"));

@@ -66,7 +66,7 @@
 /* ---------- Trainer ---------- */
 .fx-card{position:relative;transition:border-color .2s,background .2s}
 .fx-card.fb-ok{border-color:var(--green)}.fx-card.fb-bad{border-color:var(--red)}
-.kk{position:absolute;top:10px;right:10px;display:flex;gap:2px}.fx-card>.kk+.kind{padding-right:130px}
+.kk{position:absolute;top:10px;right:10px;display:flex;gap:2px}.fx-card>.kk+.kind{padding-right:210px}
 .fx-progress.worte{flex-wrap:wrap;gap:8px var(--s3)}.fx-seg{display:flex;gap:4px;flex:1 1 220px}
 .fx-seg i{flex:1;height:8px;border-radius:99px;background:var(--fill-3);overflow:hidden;min-width:3px}.fx-seg i b{display:block;height:100%;background:var(--accent);border-radius:99px;transition:width .3s}.fx-seg i.ok b{background:var(--green)}
 .fx-seg i.jetzt{box-shadow:0 0 0 2px var(--surface),0 0 0 3.5px var(--accent)}
@@ -81,5 +81,15 @@
  .vk-sicht{display:flex;width:100%}.vk-sicht button{flex:1;padding:0 6px}
  .vc-card{min-height:260px}.vc-card .term{font-size:31px}.vc-a{font-size:24px}
  .fx-card>.kk+.kind{padding-right:0;padding-top:34px}
- .akz{gap:5px}.akz button{min-width:0;flex:1 1 26px;max-width:42px;padding:0}
+ .akz{gap:5px;flex-wrap:nowrap}.akz button{min-width:0;flex:1 1 0;max-width:42px;padding:0}.fb .akz{gap:3px}
 }
+
+/* Tippziele mindestens 40 Pixel hoch */
+.vh-f .btn.sm,.vh-f .seg button,.vl-head .seg button,.vk-tools .btn,.vk-tools .seg button,.coll-tools .seg button,.archive .btn.sm,.kk .btn.sm{min-height:40px}
+.kk{align-items:center}.archive a.li-main{color:inherit;text-decoration:none}.vc-t .shl{border:0;background:none;font:inherit;color:var(--accent);cursor:pointer;padding:10px 6px}
+.closebtn{position:relative}.closebtn::after{content:"";position:absolute;inset:-6px}
+/* Lange deutsche Fachbegriffe mit Trennstrich umbrechen */
+.vc .term,.vc-a,.fx-card .term,.study-ans{-webkit-hyphens:auto;hyphens:auto}
+/* Meldungen im Trainer über der Fußleiste, nicht auf dem Weiter-Knopf */
+body:has(.fx-actions) .toast{bottom:calc(96px + env(safe-area-inset-bottom));margin-left:0}
+@media(max-width:560px){.ph:has(.vmenu){flex-wrap:nowrap;align-items:flex-start}.ph:has(.vmenu) .ph-actions{flex:none}.archive summary .t-sub{flex-basis:100%}}

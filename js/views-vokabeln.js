@@ -71,9 +71,10 @@ function toastZurueck(msg, zurueck) {
 }
 /** Seite neu zeichnen, ohne dass Lesestelle und aufgeklappte Listen verloren gehen */
 const neuRuhig = () => { const a = document.activeElement; if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName)) a.blur(); route(ROUTE.name === "trainer" ? undefined : { still: true }); };
+const fertigKopie = () => JSON.parse(JSON.stringify(vokFertig()));
 /** Abhaken oder wieder öffnen, immer mit Weg zurück */
 function abhaken(cards, on, neu) {
-  const vorher = JSON.parse(JSON.stringify(vokFertig())), text = cards.length === 1 ? "„" + cards[0].begriff + "“ " : plural(cards.length, "Wort", "Wörter") + " ";
+  const vorher = fertigKopie(), text = cards.length === 1 ? "„" + cards[0].begriff + "“ " : plural(cards.length, "Wort", "Wörter") + " ";
   fertigSetzen(cards, on); neu();
   toastZurueck(text + (on ? "abgehakt" : "wieder offen"), () => { fertigSpeichern(vorher); neu(); });
 }
@@ -157,8 +158,8 @@ V.vokabeln = () => {
   if (!engineReady()) return pageHead("Vokabeln") + setupCard();
   if (ROUTE.sub) return vokCollection(ROUTE.sub);
   const cols = activeCols(), fertig = cols.filter(c => sammlungIstFertig(c.id)), offen = cols.filter(c => !fertig.includes(c)), archived = ES.collections.filter(c => isArchived(c.id));
-  const aktiv = activeCards().length, zahlFertig = STATE.vo.filter(istFertig).length, langs = [...new Set(cols.map(c => c.source_language))];
-  const head = pageHead("Vokabeln", { sub: STATE.vo.length ? plural(aktiv, "Wort", "Wörter") + " zum Lernen" + (zahlFertig ? " · " + zahlFertig.toLocaleString("de-DE") + " abgehakt" : "") : "Lege deine erste Sammlung an.",
+  const aktiv = activeCards().length, ab = zahlFertig(), langs = [...new Set(cols.map(c => c.source_language))];
+  const head = pageHead("Vokabeln", { sub: STATE.vo.length ? plural(aktiv, "Wort", "Wörter") + " zum Lernen" + (ab ? " · " + ab.toLocaleString("de-DE") + " abgehakt" : "") : "Lege deine erste Sammlung an.",
     actions: menue(ICO.plus + "Neu", [["v_new", "Vokabel", "ein einzelnes Wort"], ["col_new", "Sammlung", "z. B. „Leçon 9“, auch für eine ganze Liste"], ["vt_new", "Vokabeltest", "mit Datum, die App plant bis dahin"]]) });
   const suche = '<div class="coll-tools"><label class="search"><span>' + ICO.search + '</span><input id="v_filter" placeholder="Alle Vokabeln durchsuchen" value="' + esc(VOK_FILTER) + '"></label>' + (langs.length > 1 ? '<div class="seg"><button class="' + (!VOK_LANG ? "on" : "") + '" data-vlang="">Alle</button>' + langs.map(l => '<button class="' + (VOK_LANG === l ? "on" : "") + '" data-vlang="' + esc(l) + '">' + esc(groupName(l)) + '</button>').join("") + '</div>' : '') + '</div>';
   if (VOK_FILTER.trim()) {
@@ -175,7 +176,7 @@ V.vokabeln = () => {
   const tests = upcomingTests();
   const testsBox = tests.length ? '<div class="section" style="margin-top:0">' + sectionHead("Vokabeltests") + '<div class="list">' + tests.map(k => { const d = daysUntil(k.datum); const n = testCards(k).length; const st = n ? testStatusOf(k) : null; const q = n ? testQueueOf(k).length : 0;
     return '<a class="li" href="#/lernplan/' + esc(k.id) + '"><span class="ico accent">' + ICO.vokabeln + '</span><div class="li-main"><div class="li-title">' + esc(vtName(k)) + '</div><div class="li-sub">' + esc(k.fach) + ' · ' + (d === 0 ? "heute" : d === 1 ? "morgen" : "in " + d + " Tagen") + ' · ' + (!n ? '<span style="color:var(--orange)">noch keine Vokabeln eingetragen</span>' : (q ? q + " heute dran" : "heute erledigt") + (st.expected != null ? " · erwartet " + st.expected + " %" : "")) + '</div></div><span class="li-trail"><span class="btn ' + (n && !q ? "" : "primary ") + 'sm">' + (!n ? "Vokabeln eintragen" : q ? "Lernen" : "Ansehen") + '</span></span></a>'; }).join("") + '</div></div>' : '';
-  const zeile = (c, knopf) => '<div class="li"><div class="li-main"><a class="li-title" href="#/vokabeln/' + esc(c.id) + '">' + esc(c.name) + '</a><div class="li-sub">' + plural(colCards(c).length, "Wort", "Wörter") + '</div></div><span class="li-trail">' + knopf + '</span></div>';
+  const zeile = (c, knopf) => '<div class="li tap"><a class="li-main" href="#/vokabeln/' + esc(c.id) + '"><div class="li-title">' + esc(c.name) + '</div><div class="li-sub">' + plural(colCards(c).length, "Wort", "Wörter") + '</div></a><span class="li-trail">' + knopf + '</span></div>';
   const sicht = c => !VOK_LANG || c.source_language === VOK_LANG, f2 = fertig.filter(sicht).sort(name), a2 = archived.filter(sicht);
   const abgehakt = f2.length ? '<details class="section archive" id="vok_fertig"><summary>' + ICO.check + 'Abgehakt · ' + plural(f2.length, "Sammlung", "Sammlungen") + '<span class="t-sub"> – kannst du schon, kommen nicht mehr dran</span></summary><div class="list" style="margin-top:var(--s3)">' + f2.map(c => zeile(c, '<button class="btn sm" data-fertigauf="' + esc(c.id) + '">Wieder öffnen</button>')).join("") + '</div></details>' : '';
   const archive = a2.length ? '<details class="section archive" id="vok_archiv"><summary>' + ICO.inbox + 'Archiv · ' + plural(a2.length, "Sammlung", "Sammlungen") + '<span class="t-sub"> – weggelegt, nicht im Tagesplan</span></summary><div class="list" style="margin-top:var(--s3)">' + a2.map(c => zeile(c, '<button class="btn sm" data-unarch="' + esc(c.id) + '">Wiederherstellen</button>')).join("") + '</div></details>' : '';
@@ -211,9 +212,16 @@ function vokCollection(id) {
 }
 
 /* ---------- Schnell-Check: Karte umdrehen, ehrlich entscheiden ---------- */
-let VC = null;   // { col, ids, i, ja, nein, auf }
+let VC = null;   // { col, ids, i, ja, nein, auf }. Wird für heute gemerkt: Wer rausgeht, macht später an derselben Stelle weiter
+function checkStart(c, neu) {
+  const da = !neu && (VC && VC.col === c.id ? VC : lsGet("lc_check", null)), off = offene(colCards(c)).map(v => String(v.id));
+  if (da && da.col === c.id && da.tag === todayISO() && da.i > 0 && da.i < da.ids.length) {
+    const weg = da.ids.slice(0, da.i); VC = Object.assign({}, da, { auf: false, ids: weg.concat(da.ids.slice(da.i).filter(id => off.includes(id))) });   // inzwischen Abgehaktes überspringen
+    VC.ids = VC.ids.concat(off.filter(id => !VC.ids.includes(id))); VC.nein = VC.nein.filter(id => off.includes(id));
+  } else VC = { col: c.id, tag: todayISO(), ids: Engine.shuffle(off), i: 0, ja: [], nein: [], auf: false };
+}
 function vokCheck(c) {
-  if (!VC || VC.col !== c.id || ROUTE.neu) VC = { col: c.id, ids: Engine.shuffle(offene(colCards(c))).map(v => String(v.id)), i: 0, ja: [], nein: [], auf: false };
+  if (!VC || VC.col !== c.id || ROUTE.neu) checkStart(c);
   while (VC.i < VC.ids.length && !cardById(VC.ids[VC.i])) VC.ids.splice(VC.i, 1);   // inzwischen gelöscht
   const zurueck = '<a class="backlink" href="#/vokabeln/' + esc(c.id) + '">' + ICO.back + esc(c.name) + '</a>', v = cardById(VC.ids[VC.i]);
   if (!v) return zurueck + '<div class="card vc-end"><div class="done-mark">' + ICO.check + '</div><h1 class="t-large">' + (VC.ids.length ? "Fertig sortiert" : "Hier ist nichts mehr offen") + '</h1>' + (VC.ids.length ? '<div class="vc-zahl"><div class="ja"><b>' + VC.ja.length + '</b><span>kannst du, abgehakt</span></div><div class="nein"><b>' + VC.nein.length + '</b><span>übst du noch</span></div></div>' : '') +
@@ -222,10 +230,11 @@ function vokCheck(c) {
   return zurueck + '<div class="vc"><div class="vc-h"><span>' + (VC.i + 1) + ' von ' + VC.ids.length + '</span>' + progBar(VC.i / VC.ids.length * 100) + '<span class="vc-n"><b class="ja">' + VC.ja.length + ' ✓</b><b class="nein">' + VC.nein.length + ' ↻</b></span></div>' +
     '<div class="vc-card' + (VC.auf ? " auf" : "") + '" id="vc_card" role="button" tabindex="0" aria-label="Karte umdrehen"><div class="kind">' + (VC.auf ? "Hast du es gewusst?" : "Weißt du es? Dann dreh um.") + '</div><div class="term' + lang(s.prompt) + '">' + esc(s.prompt) + '</div>' + (VC.auf ? '<div class="vc-a' + lang(s.answer) + '">' + esc(s.answer) + '</div>' + (v.example_sentence ? '<div class="t-sub">' + esc(v.example_sentence) + '</div>' : '') : '<div class="tap">Karte antippen</div>') + '</div>' +
     '<div class="vc-w">' + (VC.i ? '<button type="button" class="iconbtn edit" id="vc_back" aria-label="Letztes Wort zurück" title="Letztes Wort zurück">' + VI.zurueck + '</button>' : '') + (VC.auf || dir === "forward" ? tonKnopf(v) : '') + (VC.auf ? '<button type="button" class="iconbtn edit" id="vc_edit" aria-label="Wort ändern" title="Wort ändern">' + ICO.edit + '</button>' : '') + '</div>' +
-    '<div class="vc-kn">' + (VC.auf ? '<button class="btn lg nein" id="vc_nein">Noch nicht</button><button class="btn lg ja" id="vc_ja">' + ICO.check + 'Kann ich</button>' : '<button class="btn primary lg" id="vc_um">Umdrehen</button>') + '</div><p class="t-sub vc-t">„Kann ich“ hakt das Wort ab. Es kommt dann nicht mehr dran. Zurückholen geht immer.</p></div>';
+    '<div class="vc-kn">' + (VC.auf ? '<button class="btn lg nein" id="vc_nein">Noch nicht</button><button class="btn lg ja" id="vc_ja">' + ICO.check + 'Kann ich</button>' : '<button class="btn primary lg" id="vc_um">Umdrehen</button>') + '</div><p class="t-sub vc-t">„Kann ich“ hakt das Wort ab. Es kommt dann nicht mehr dran. Zurückholen geht immer.' + (VC.i ? ' <button type="button" class="shl" id="vc_neu">Von vorn</button>' : '') + '</p></div>';
 }
 function bindVokCheck() {
   const q = id => document.getElementById(id), an = (id, f) => { const b = q(id); if (b) b.onclick = f; }, neu = () => route();
+  lsSet("lc_check", VC); an("vc_neu", () => { checkStart(colById(VC.col), true); neu(); });
   const v = cardById(VC.ids[VC.i]), um = () => { VC.auf = !VC.auf; neu(); };
   const weiter = ja => { if (!v || !VC.auf) return; (ja ? VC.ja : VC.nein).push(String(v.id)); if (ja) fertigSetzen([v], true, 1200); VC.i++; VC.auf = false; neu(); };
   an("vc_um", um); an("vc_ja", () => weiter(true)); an("vc_nein", () => weiter(false)); an("vc_edit", () => vocabModal(v));
@@ -278,17 +287,18 @@ function vocabModal(v, presetCol, liste) {
   openModal(isNew ? "Neues Wort" : "Wort ändern", nav + stand + '<div class="form"><label class="fld">' + esc(l1) + '<input id="e_term" value="' + esc(v.begriff) + '" autocomplete="off" autocapitalize="off"></label>' + (c0 ? akzentLeiste(c0.source_language, "e_term") : "") + '<label class="fld">' + esc(l2) + '<input id="e_tr" value="' + esc(v.bedeutung) + '" autocomplete="off" autocapitalize="off"></label>' +
     '<label class="fld">Auch richtig <span class="t-cap">(durch Komma getrennt)</span><input id="e_alt" value="' + esc((v.alternatives || []).join(", ")) + '" placeholder="z. B. schaffen, hinkriegen"></label><details class="ve-mehr"' + (mehr && (v.example_sentence || v.notes) ? " open" : "") + '><summary>Beispielsatz, Merkhilfe, Sammlung</summary><div class="form"><label class="fld">Beispielsatz<input id="e_ex" value="' + esc(v.example_sentence || "") + '"></label><label class="fld">Merkhilfe<input id="e_note" value="' + esc(v.notes || "") + '" placeholder="deine Eselsbrücke"></label><label class="fld">Sammlung<select id="e_col">' + ES.collections.map(c => '<option value="' + esc(c.id) + '"' + (c.id === v.collection_id ? " selected" : "") + '>' + esc(c.name) + ' (' + esc(groupName(c.source_language)) + ')</option>').join("") + '</select></label></div></details></div>',
     isNew ? '<button class="btn" id="e_cancel">Fertig</button><button class="btn primary" id="e_save">Hinzufügen</button>' : '<button class="btn danger left" id="e_del">Löschen</button><button class="btn" id="e_cancel">Abbrechen</button><button class="btn primary" id="e_save">Speichern</button>', () => {
-      const q = id => document.getElementById(id), zu = () => { closeModal(); neuRuhig(); };
+      const q = id => document.getElementById(id), vorher = isNew ? null : fertigKopie(), war = f;
+      const zu = still => { closeModal(); neuRuhig(); if (!isNew && still !== true && istFertig(v) !== war) toastZurueck("„" + v.begriff + "“ " + (war ? "wieder offen" : "abgehakt"), () => { fertigSpeichern(vorher); neuRuhig(); }); };
       const zeile = () => { const col = colById(val("e_col")); return { begriff: val("e_term"), bedeutung: val("e_tr"), alternatives: val("e_alt").split(/\s*,\s*/).filter(Boolean), example_sentence: val("e_ex") || null, notes: val("e_note") || null, collection_id: col.id, sprache: col.name, source_language: col.source_language, target_language: col.target_language, subject_id: col.subject_id || null }; };
       const geaendert = () => { const r = zeile(); return r.begriff !== v.begriff || r.bedeutung !== v.bedeutung || r.alternatives.join() !== (v.alternatives || []).join() || (r.example_sentence || "") !== (v.example_sentence || "") || (r.notes || "") !== (v.notes || "") || r.collection_id !== v.collection_id; };
       const voll = () => { const ok = val("e_term") && val("e_tr"); if (!ok) q(val("e_term") ? "e_tr" : "e_term").focus(); return !!ok; };
       const sichern = async () => { const war = istFertig(v), r = zeile(), um = r.collection_id !== v.collection_id; await dbPatch("vokabeln", v.id, r); if (um && istFertig(v) !== war) await fertigSetzen([v], war); };
       const fehler = e => { const b = q("e_save"); if (b) b.classList.remove("loading"); toast(e.network ? "Keine Verbindung – das Wort wurde nicht gespeichert. Deine Eingabe bleibt im Formular." : "Speichern fehlgeschlagen: " + e.message, true); };
-      q("mclose").onclick = q("e_cancel").onclick = zu; q("mbg").onclick = e => { if (e.target.id === "mbg") zu(); };
+      q("mclose").onclick = q("e_cancel").onclick = () => zu(); q("mbg").onclick = e => { if (e.target.id === "mbg") zu(); };
       const save = async () => {
         if (!voll()) return; const btn = q("e_save"); btn.classList.add("loading");
         try {
-          if (!isNew) { await sichern(); zu(); toast("Gespeichert"); return; }
+          if (!isNew) { await sichern(); zu(true); toast("Gespeichert"); return; }
           const row = zeile(), dup = STATE.vo.find(x => x.collection_id === row.collection_id && Engine.normalize(x.begriff) === Engine.normalize(row.begriff));
           if (dup && !confirm("„" + row.begriff + "“ gibt es in dieser Sammlung schon. Trotzdem anlegen?")) { btn.classList.remove("loading"); return; }
           const r = await Api.insert("vokabeln", Object.assign({ level: 0, next: todayISO() }, row));
@@ -302,7 +312,7 @@ function vocabModal(v, presetCol, liste) {
       bindAkzente(document.querySelector("#mbg .modal"));
       const say = document.querySelector("#mbg [data-say]"); if (say) say.onclick = () => sprich(Object.assign({}, v, { begriff: val("e_term") }));
       const kn = q("e_known"); if (kn) kn.onclick = () => { fertigSetzen([v], !istFertig(v)); const an = istFertig(v); kn.classList.toggle("an", an); kn.setAttribute("aria-checked", an); kn.innerHTML = '<span class="check' + (an ? " done" : "") + '">' + (an ? CHECK_SVG : "") + '</span>' + (an ? "Abgehakt" : "Kann ich schon"); kn.parentNode.querySelector(".t-sub").textContent = an ? "kommt nicht mehr dran" : "kommt wieder dran"; };
-      const d = q("e_del"); if (d) d.onclick = async () => { if (!confirm("„" + v.begriff + "“ endgültig löschen? Wenn du es nur nicht mehr üben willst, hak es lieber ab.")) return; try { await dbDelete("vokabeln", v.id); zu(); toast("Gelöscht"); } catch (e) { toast("Löschen fehlgeschlagen: " + e.message, true); } };
+      const d = q("e_del"); if (d) d.onclick = async () => { if (!confirm("„" + v.begriff + "“ endgültig löschen? Wenn du es nur nicht mehr üben willst, hak es lieber ab.")) return; try { await dbDelete("vokabeln", v.id); zu(true); toast("Gelöscht"); } catch (e) { toast("Löschen fehlgeschlagen: " + e.message, true); } };
       if (isNew) fokus(q("e_term"));
     });
 }
@@ -355,7 +365,7 @@ function bindVokabeln() {
   an("vt_new", () => { const k = colId && testForCollection(colId); if (k) location.hash = "#/lernplan/" + k.id; else testModal(null, colId); });
   an("v_import", () => importModal(colId));
   an("col_go", () => startTraining({ mode: "vocab", collection_id: colId, direction: dirPref(colId) }));
-  an("col_fertig", () => { const on = !sammlungIstFertig(colId), vorher = JSON.parse(JSON.stringify(vokFertig())); sammlungFertigSetzen(colId, on); delete VOK_SICHT[colId]; route(); toastZurueck("„" + col.name + "“ " + (on ? "abgehakt" : "wieder offen"), () => { fertigSpeichern(vorher); route(); }); });
+  an("col_fertig", () => { const on = !sammlungIstFertig(colId), vorher = fertigKopie(); sammlungFertigSetzen(colId, on); delete VOK_SICHT[colId]; route(); toastZurueck("„" + col.name + "“ " + (on ? "abgehakt" : "wieder offen"), () => { fertigSpeichern(vorher); route(); }); });
   an("col_easy", () => { const easy = offene(cardsOf(colId)).filter(v => Engine.isNew(v) && Engine.isTrivial(v)); if (confirm(plural(easy.length, "sehr leichtes Wort", "sehr leichte Wörter") + " abhaken?\n\n" + easy.slice(0, 12).map(v => v.begriff).join(", ") + (easy.length > 12 ? " …" : ""))) abhaken(easy, true, route); });
   an("col_arch", async () => { const on = !isArchived(colId); await setArchived(colId, on); toast(on ? "Im Archiv – nicht mehr im Tagesplan" : "Wiederhergestellt"); location.hash = on ? "#/vokabeln" : "#/vokabeln/" + colId; route(); });
   an("v_zu", () => { VOK_ZU = !VOK_ZU; route(); });
@@ -364,7 +374,7 @@ function bindVokabeln() {
   document.querySelectorAll("[data-vstart]").forEach(b => b.onclick = () => vocabStartModal(b.dataset.vstart, colId));
   document.querySelectorAll("[data-vdir]").forEach(b => b.onclick = () => { setDirPref(colId, b.dataset.vdir); route(); });
   document.querySelectorAll("[data-unarch]").forEach(b => b.onclick = async () => { await setArchived(b.dataset.unarch, false); route(); toast("Wiederhergestellt"); });
-  document.querySelectorAll("[data-fertigauf]").forEach(b => b.onclick = () => { const vorher = JSON.parse(JSON.stringify(vokFertig())); sammlungFertigSetzen(b.dataset.fertigauf, false); route(); toastZurueck("Wieder offen", () => { fertigSpeichern(vorher); route(); }); });
+  document.querySelectorAll("[data-fertigauf]").forEach(b => b.onclick = () => { const vorher = fertigKopie(), c = colById(b.dataset.fertigauf); sammlungFertigSetzen(c.id, false); neuRuhig(); toastZurueck("„" + c.name + "“ wieder offen", () => { fertigSpeichern(vorher); neuRuhig(); }); });
   document.querySelectorAll("[data-vlang]").forEach(b => b.onclick = () => { VOK_LANG = b.dataset.vlang; route(); });
   const vf = q("v_filter"); if (vf) vf.oninput = debounce(() => { VOK_FILTER = vf.value; const pos = vf.selectionStart; route(); const nf = q("v_filter"); if (nf) { nf.focus(); nf.setSelectionRange(pos, pos); } }, 200);
 }

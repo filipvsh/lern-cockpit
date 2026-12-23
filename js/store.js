@@ -324,9 +324,12 @@ function todayPlan(forceNew) {
   let plan = forceNew ? null : lsGet(key, null);
   // neu berechnen, sobald neue Themen/Prüfungen/Sammlungen dazukommen (z. B. nach dem Themen-Assistenten) oder eine Sammlung abgehakt wird
   const sig = ES.subtopics.length + ":" + upcomingKL().length + ":" + ES.collections.length + ":" + Object.keys(vokFertig().s).map(x => x.slice(0, 8)).sort().join();
-  if (!plan || plan.v !== 5 || plan.sig !== sig) {
+  const vokAlt = plan && plan.v === 5 ? plan.items.find(i => i.kind === "vocab") : null, wiederDa = plan && plan.fertig !== zahlFertig() && !vokAlt && planFaellig().length + planNeu() > 0;   // Wörter wieder geöffnet
+  if (!plan || plan.v !== 5 || plan.sig !== sig || wiederDa) {
     const p = Engine.dailyPlan({ budgetMin: budgetMinutes(), vocabDue: planFaellig(), vocabNew: planNeu(), priorities: priorities(), troubleCount: troubleCards().length + troubleExercises().length });
     plan = { v: 5, sig, fertig: zahlFertig(), budget: p.budget, items: p.items.map(i => ({ key: i.key, kind: i.kind, minutes: i.minutes, title: i.title, sub: i.sub, reasons: i.reasons, subtopic_id: i.ref ? i.ref.subtopic.id : null })) };
+    // Heute schon Vokabeln geübt und dann den Rest abgehakt: Der geschaffte Schritt bleibt stehen
+    if (vokAlt && !plan.items.some(i => i.kind === "vocab") && ES.sessions.some(s => sameDay(s.started_at) && s.mode === "vocab" && s.status === "completed" && s.exam_id == null)) plan.items.unshift(Object.assign({}, vokAlt, { title: "Vokabeln geübt", sub: "Für heute geschafft" }));
     lsSet(key, plan);
   }
   // Auftrag für heute: was in den nächsten 3 Tagen geschrieben wird → Themen festlegen → Vokabeltests → übrige Klausuren → Rest.
