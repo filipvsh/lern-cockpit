@@ -1,0 +1,85 @@
+/* Lern-Cockpit · Vokabeln: Tageskarte, Wortliste, Schnell-Check, Karten im Trainer (js/views-vokabeln.js, js/trainer.js) */
+
+/* ---------- Heute ---------- */
+.vh{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:var(--s4) var(--s6);margin-bottom:var(--s5)}
+.vh h2{margin:2px 0 4px;font-size:24px;letter-spacing:-.02em;line-height:1.2}.vh p{margin:0}
+.vh-ring{width:104px;height:104px;border-radius:50%;background:conic-gradient(var(--green) calc(var(--p)*1%),var(--fill-2) 0);display:grid;place-items:center;flex:none}
+.vh-ring>div{width:82px;height:82px;border-radius:50%;background:var(--surface);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+.vh-ring b{font-size:28px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.vh-ring span{font-size:12px;color:var(--text-2)}
+.vh-f{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;padding-top:var(--s4);border-top:1px solid var(--sep)}
+.vh-f .btn svg{width:17px;height:17px}
+.vl-fuss{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s4)}
+.vl-card.klein .vl-head{margin:0;align-items:center}.vl-card.klein h2{font-size:18px}.vl-card.klein .vl-fuss{margin:0}
+.tile.exam{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}.tile .tk{font-size:12px;font-weight:600;color:var(--accent);margin-bottom:2px;padding-right:34px}
+.sb-track i.done,.sb-legend i.done{background:#8E8E93}
+.archive .li-title{color:inherit;text-decoration:none}.archive summary{min-height:44px;flex-wrap:wrap}
+#vok_howto{margin-top:var(--s7)}
+
+/* ---------- Menü hinter einem Knopf ---------- */
+.vmenu{position:relative}.vmenu>summary{list-style:none;cursor:pointer;user-select:none;-webkit-user-select:none}.vmenu>summary::-webkit-details-marker{display:none}
+.vmenu-p{position:absolute;right:0;top:calc(100% + 6px);z-index:30;width:270px;max-width:calc(100vw - 32px);padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-3)}
+.vmenu-p button{display:block;width:100%;text-align:left;border:0;background:none;font:inherit;color:inherit;padding:10px 12px;min-height:44px;border-radius:10px;cursor:pointer}
+.vmenu-p button:hover,.vmenu-p button:focus-visible{background:var(--fill)}
+.vmenu-p b{display:block;font-weight:500;font-size:15px}.vmenu-p span{display:block;font-size:13px;color:var(--text-2)}
+
+/* ---------- Wortliste ---------- */
+.vk-stand .stagebar{margin:0;padding:0;border:0}.vk-stand{padding:var(--s4) var(--s5);margin-bottom:var(--s4)}
+.vk-tools{margin-bottom:var(--s3)}.vk-tools .btn svg{width:18px;height:18px}.vk-tools .btn.an{background:var(--accent-weak);color:var(--accent)}
+.vk-hint{margin:0 4px var(--s2)}
+.vr{display:flex;align-items:center;gap:var(--s3);padding:0 var(--s4)}.vr+.vr{border-top:1px solid var(--sep)}
+.vr .check.done{background:var(--green);border-color:var(--green)}
+.vr-m{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2px var(--s4);align-items:center;padding:13px 4px;min-height:48px;border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.vr-m.nur{cursor:default;min-height:0;padding:9px 4px}
+.vr .vt{font-weight:500;font-size:15px;overflow-wrap:anywhere}.vr .vb{font-size:15px;color:var(--text-2);overflow-wrap:anywhere}.vr-c{grid-column:1/-1}
+@media(hover:hover){.vr:hover{background:var(--surface-2)}.vr-m:hover .vt{color:var(--accent)}}
+.vr.fertig .vt,.vr.fertig .vb{color:var(--text-3)}
+.vr .stage{min-width:72px;text-align:center}.stage.done{background:var(--fill-2);color:var(--text-2)}.stage.schwer{background:var(--red-weak);color:var(--red)}
+.vk-ton svg,.kk svg,.vc-w svg{width:20px;height:20px}.km-words .vr-list{margin-top:var(--s2)}
+.iconbtn.vk-ton,.kk .iconbtn,.vc-w .iconbtn{width:40px;height:40px;color:var(--text-2)}
+.zu-b .vr:not(.auf) .vb,.zu-t .vr:not(.auf) .vt{color:transparent;background:var(--fill-2);border-radius:7px;user-select:none;-webkit-user-select:none;justify-self:start;min-width:55%}
+.toast .toast-b{margin-left:12px;border:0;background:rgba(255,255,255,.18);color:#fff;font:inherit;font-weight:600;padding:6px 12px;border-radius:999px;cursor:pointer;min-height:32px}
+
+/* ---------- Wort ändern ---------- */
+.ve-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--s3)}.ve-nav .btn{min-width:48px;padding:0 12px}
+.ve-stand{display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap;margin-bottom:var(--s4)}
+.ve-f{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line-2);background:none;font:inherit;font-size:14px;font-weight:500;color:inherit;border-radius:999px;padding:6px 14px 6px 8px;min-height:40px;cursor:pointer}
+.ve-f .check{pointer-events:none}.ve-f.an{border-color:var(--green);background:var(--green-weak);color:var(--green)}.ve-f .check.done{background:var(--green);border-color:var(--green)}
+.ve-mehr>summary{cursor:pointer;font-size:14px;font-weight:500;color:var(--accent);min-height:36px;display:flex;align-items:center}.ve-mehr[open]>summary{margin-bottom:var(--s2)}
+.akz{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:var(--s3)}.form .akz{justify-content:flex-start;margin-top:-6px}
+.akz button{min-width:38px;height:38px;border:1px solid var(--line-2);border-radius:9px;background:var(--surface);font:inherit;font-size:17px;color:var(--text);cursor:pointer;padding:0 6px;touch-action:manipulation}
+.akz button:active{background:var(--accent-weak)}
+
+/* ---------- Schnell-Check ---------- */
+.vc{max-width:620px;margin:0 auto}
+.vc-h{display:flex;align-items:center;gap:var(--s3);font-size:14px;color:var(--text-2);margin:var(--s4) 0}.vc-h .prog{flex:1}.vc-n{display:flex;gap:10px}.vc-n .ja,.vc-zahl .ja b{color:var(--green)}.vc-n .nein,.vc-zahl .nein b{color:var(--orange)}
+.vc-card{min-height:300px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--s3);text-align:center;padding:var(--s7) var(--s5);background:var(--surface);border:1px solid var(--line);border-radius:var(--r-xl);box-shadow:var(--sh-2);cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:pan-y}
+.vc-card.auf{border-color:var(--accent)}.vc-card .kind,.vc-card .tap{font-size:13px;color:var(--text-2)}
+.vc-card .term{font-family:var(--font-display);font-size:38px;font-weight:600;letter-spacing:-.025em;line-height:1.15;overflow-wrap:anywhere}.vc-card .term.long{font-size:26px}
+.vc-a{font-size:28px;font-weight:600;color:var(--accent);overflow-wrap:anywhere;animation:reveal .2s var(--ease-out)}.vc-a.long{font-size:21px}
+.vc-w{display:flex;justify-content:center;gap:var(--s3);min-height:40px;margin:var(--s3) 0}
+.vc-kn{display:flex;gap:var(--s3);justify-content:center;flex-wrap:wrap}.vc .vc-kn .btn{flex:1;min-height:54px}
+.vc-kn .btn.ja{background:var(--green);color:#fff}.vc-kn .btn.nein{background:var(--orange-weak);color:var(--orange)}
+.vc-t{text-align:center;margin-top:var(--s4)}
+.vc-end{text-align:center;max-width:620px;margin:var(--s4) auto 0;padding:var(--s7) var(--s5)}.vc-end .done-mark{margin:0 auto var(--s4)}
+.vc-zahl{display:flex;justify-content:center;gap:var(--s7);margin:var(--s5) 0 var(--s6)}.vc-zahl b{display:block;font-size:40px;font-weight:600;line-height:1.1}.vc-zahl span{font-size:14px;color:var(--text-2)}
+
+/* ---------- Trainer ---------- */
+.fx-card{position:relative;transition:border-color .2s,background .2s}
+.fx-card.fb-ok{border-color:var(--green)}.fx-card.fb-bad{border-color:var(--red)}
+.kk{position:absolute;top:10px;right:10px;display:flex;gap:2px}.fx-card>.kk+.kind{padding-right:130px}
+.fx-progress.worte{flex-wrap:wrap;gap:8px var(--s3)}.fx-seg{display:flex;gap:4px;flex:1 1 220px}
+.fx-seg i{flex:1;height:8px;border-radius:99px;background:var(--fill-3);overflow:hidden;min-width:3px}.fx-seg i b{display:block;height:100%;background:var(--accent);border-radius:99px;transition:width .3s}.fx-seg i.ok b{background:var(--green)}
+.fx-seg i.jetzt{box-shadow:0 0 0 2px var(--surface),0 0 0 3.5px var(--accent)}
+.rs{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s3);margin-top:var(--s6)}.rs>div{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:var(--s4) 8px;text-align:center}.rs b{display:block;font-size:28px;font-weight:600;line-height:1.1}.rs span{font-size:13px;color:var(--text-2)}
+#fxStage .card .stagebar{margin:0;padding:0;border:0}
+
+@media(max-width:640px){
+ .vh{grid-template-columns:auto minmax(0,1fr);gap:var(--s4)}.vh-ring{width:84px;height:84px}.vh-ring>div{width:66px;height:66px}.vh-ring b{font-size:22px}.vh h2{font-size:20px}
+ .vh-go{grid-column:1/-1;width:100%}.vh-f .btn{flex:1}.vl-card.klein .vl-fuss,.vl-card.klein .vl-fuss .btn{width:100%}
+ .vr{padding:0 var(--s3);gap:var(--s2)}.vr-m{grid-template-columns:minmax(0,1fr);padding:10px 2px}
+ .vr .stage{min-width:0;font-size:11px;padding:2px 6px}
+ .vk-sicht{display:flex;width:100%}.vk-sicht button{flex:1;padding:0 6px}
+ .vc-card{min-height:260px}.vc-card .term{font-size:31px}.vc-a{font-size:24px}
+ .fx-card>.kk+.kind{padding-right:0;padding-top:34px}
+ .akz{gap:5px}.akz button{min-width:0;flex:1 1 26px;max-width:42px;padding:0}
+}

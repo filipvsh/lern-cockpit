@@ -55,6 +55,9 @@ async function playRoundUI(page, wrong) {
 /** Mathe-Aufgaben laufen im Papier-Modus – für Tipp-Tests auf „Lieber tippen“ umschalten */
 async function typeMode(page) { await page.waitForSelector("#oa, #oa_type"); if (await page.$("#oa_type")) await page.click("#oa_type"); await page.waitForSelector("#oa"); }
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: SHOTS + "/" + name + ".png", fullPage: true }); };
+const einst = (b, key) => (b.db.einstellungen.find(r => r.key === key) || {}).value;
+/** Punkt in einem Knopf-Menü („+ Neu“, „Mehr“) antippen */
+const menue = async (page, sel) => { await page.click(`.vmenu:has(${sel}) summary`); await page.click(sel); };
 const go = async (page, hash) => { await page.evaluate(h => { location.hash = h; }, hash); await page.waitForTimeout(250); };
 async function scenario(name, fn) {
   if (only && !name.toLowerCase().includes(only.toLowerCase())) return;
@@ -113,7 +116,7 @@ await scenario("Reparatur: früher als Französisch eingeordnete Fach-Lektion wi
 
 await scenario("Vokabeln: Sammlung anlegen, Vokabel anlegen, bearbeiten, löschen, suchen", async () => {
   const b = new MockBackend(); const { ctx, page } = await open(b); await login(page);
-  await go(page, "#/vokabeln"); await page.click("#col_new");
+  await go(page, "#/vokabeln"); await menue(page, "#col_new");
   await page.fill("#c_name", "Unité 4"); await page.selectOption("#c_src", "fr"); await page.click("#c_save");
   await page.waitForSelector("text=Leere Sammlung");
   const col = b.db.vocab_collections.find(c => c.name === "Unité 4"); assert.ok(col);
@@ -135,7 +138,7 @@ await scenario("Vokabeltraining: Richtung, richtig, falsch, Spaced Repetition, L
   const b = new MockBackend(); const { ctx, page } = await open(b); await login(page);
   const col = b.db.vocab_collections.find(c => c.name === "Unité 1");
   await go(page, "#/vokabeln/" + col.id);
-  await page.click('[data-vdir="reverse"]'); await page.click('[data-vstart="vocab"]');
+  await page.click('[data-vdir="reverse"]'); await menue(page, '[data-vstart="vocab"]');
   await page.waitForSelector("#vs_go"); await page.click("#vs_go");
   await page.waitForSelector("#va");
   assert.ok(await page.textContent(".fx-ctx").then(t => t.includes("Deutsch → Französisch")), "Richtung Teil der Session");
@@ -365,7 +368,7 @@ await scenario("Vokabeltest: eintragen, Liste einfügen, verteilt lernen, Probet
   await page.waitForSelector(".fx-done");
   const sum = await page.textContent("#fxStage");
   assert.ok(sum.includes("Noch üben"), "falsche Wörter mit Lösung"); assert.ok(sum.includes("Bis zum Test"));
-  assert.ok(sum.includes("Runde geschafft"), "klares Ende"); assert.ok(sum.includes("nachgelernt"));
+  assert.ok(sum.includes("Runde geschafft"), "klares Ende"); assert.ok(sum.includes("sofort richtig"));
   await shot(page, "vt-03-summary");
   const ev = b.db.learning_events.filter(e => e.vocab_id && cards.some(c => c.id === e.vocab_id));
   assert.equal(ev.filter(e => e.type === "vocabulary_correct").length, 2 , "2 richtig");
@@ -445,7 +448,7 @@ await scenario("Lernrunde: einprägen, 3× richtig, Fehler abtippen und später 
   }
   await page.waitForSelector(".done-mark");
   const t = await page.textContent("#fxStage");
-  assert.ok(t.includes("Runde geschafft")); assert.ok(t.includes("1 nachgelernt"), t);
+  assert.ok(t.includes("Runde geschafft")); assert.ok(t.includes("3sofort richtig"), t);
   const answers = await page.evaluate(() => TS.answers.filter(a => a.verdict).length);
   assert.equal(answers, 4 * 3 + 1, "4 neue Wörter × 3 richtige + 1 Fehler");
   await shot(page, "lr-03-geschafft");
@@ -598,7 +601,7 @@ await scenario("Vokabeln in beide Richtungen gemischt: jedes Wort in beide Richt
   await go(page, "#/vokabeln/" + col.id); await page.waitForSelector('[data-vdir="both"]');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "kein Querscrollen");
   await page.click('[data-vdir="both"]'); await page.waitForSelector('[data-vdir="both"].on');
-  await page.click('[data-vstart="vocab"]'); await page.waitForSelector("#vs_go");
+  await menue(page, '[data-vstart="vocab"]'); await page.waitForSelector("#vs_go");
   assert.ok((await page.textContent("#vs_body")).includes("in beide Richtungen richtig"));
   await page.click("#vs_go"); await page.waitForSelector(".fx-card");
   await playRoundUI(page);
@@ -694,7 +697,7 @@ await scenario("Aufräumen: kein „Geschrieben“, keine Hinweise; alte Vokabel
   await go(page, "#/vokabeln"); await page.waitForSelector(".archive");
   const tiles = await page.$$eval(".tile .tn", xs => xs.map(x => x.textContent));
   assert.ok(!tiles.includes("Unité 1"), "alte Test-Sammlung nicht mehr in der Liste");
-  assert.ok(await page.$(".stagebar"), "Stufen statt Prozent-Durchschnitt");
+  assert.ok(await page.$(".tile .sb-track"), "Stufen statt Prozent-Durchschnitt");
   await shot(page, "auf-01-vokabeln");
   await page.setViewportSize({ width: 390, height: 844 });
   for (const h of ["#/vokabeln", "#/material", "#/material/zeichnen", "#/spiele"]) { await go(page, h); await page.waitForTimeout(250); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), h + " zu breit"); }
@@ -819,7 +822,7 @@ await scenario("Inhalts-Pakete: Kleidung-Vokabeln, Englisch archiviert, leichte 
   await ctx.close();
 });
 
-await scenario("Vokabeln lernen: Sprache antippen, Kenne ich schon, Hören-Spiel – Handy ohne Querscrollen", async () => {
+await scenario("Vokabeln lernen: Sprache antippen, Kann ich schon, Hören-Spiel – Handy ohne Querscrollen", async () => {
   const b = new MockBackend(); const { ctx, page } = await open(b, { viewport: { width: 390, height: 844 } }); await login(page);
   await page.waitForSelector('[data-dq="vok"]'); await page.click('[data-dq="vok"]');   // Start → Kachel „Vokabeln“ → Sprache wählen
   await page.waitForSelector("#vl_card");
@@ -832,7 +835,7 @@ await scenario("Vokabeln lernen: Sprache antippen, Kenne ich schon, Hören-Spiel
   await page.click('[data-vlearn="fr"]'); await page.waitForSelector(".fx-card");
   const info = await page.evaluate(() => ({ subj: TS.scope.subject, dir: TS.direction, langs: [...new Set(TS.items.map(it => cardLang(cardById(it.vocab_id))))] }));
   assert.equal(info.subj, "Französisch"); assert.deepEqual(info.langs, ["fr"]); assert.equal(info.dir, "forward");
-  // bis zu einem neuen Wort spielen und „Kenne ich schon“ drücken
+  // bis zu einem neuen Wort spielen und „Kann ich schon“ drücken
   let known = null;
   for (let g = 0; g < 40 && !known; g++) {
     const it = await page.evaluate(() => { const it = TS && TS.status === "active" && Engine.current(TS); if (!it) return null; const c = cardById(it.vocab_id); return { kind: it.kind, id: c.id, ans: Engine.vocabSides(c, it.direction).answers[0] }; });
@@ -842,8 +845,8 @@ await scenario("Vokabeln lernen: Sprache antippen, Kenne ich schon, Hören-Spiel
   }
   assert.ok(known != null, "neues Wort gefunden");
   await page.evaluate(() => Api.idle());
-  const kc = b.db.vokabeln.find(v => String(v.id) === String(known));
-  assert.ok(kc.reps >= 3 && +kc.interval_days === 60, "abgehakt in der DB");
+  await page.waitForFunction(() => spZahl() === 0); const kc = b.db.vokabeln.find(v => String(v.id) === String(known));
+  assert.equal(einst(b, "vok_fertig").w[known], 1, "abgehakt in der DB"); assert.ok(!(kc.reps > 0), "der Lernstand bleibt, wie er war");
   assert.ok(await page.evaluate(id => !TS.items.slice(TS.index).some(it => String(it.vocab_id) === String(id)), known), "wird in dieser Runde nicht mehr gefragt");
   await page.evaluate(() => { TS = null; tsSave(); });
   // Vokabelseite zeigt den Knopf ebenfalls
@@ -1617,7 +1620,6 @@ function mitTraining(b, datum, aendern) {
   b.db.klausuren.push({ id: TK, fach: "Biologie", thema: "Zelle", datum, uhrzeit: "11:45", themen: [], material: [], mitnehmen: [], punkte: null, vokabel_lektionen: [], topics_migrated: true });
   Object.assign(raw, { klausur_id: TK, datum, training }); if (aendern) aendern(raw, b.db.klausuren.at(-1)); b.db.einstellungen.push({ key: "kursdb_beispiel-bio", value: raw });
 }
-const einst = (b, key) => (b.db.einstellungen.find(r => r.key === key) || {}).value;
 const bisDb = async (b, key, fn) => { for (let i = 0; i < 40; i++) { if (fn(einst(b, key))) return true; await new Promise(r => setTimeout(r, 100)); } return false; };
 
 await scenario("Klausurtraining: Rückmeldung zum Fehler, Hinweis, Neuladen behält alles, Abhaken, Runde nach Zeit", async () => {
@@ -1780,7 +1782,7 @@ await scenario("Handy ohne Netz, am iPad weitergelernt: Der ältere Stand vom Ha
 
 await scenario("„Ich hatte recht“ ohne Netz: Die eigene Antwort bleibt, auch wenn das iPad das Wort danach übt", async () => {
   const b = new MockBackend(); const { ctx, page } = await open(b); await login(page); await page.waitForFunction(() => !SYNCING && STATE.syncedAt);
-  await go(page, "#/vokabeln/" + b.db.vocab_collections.find(c => c.name === "Unité 1").id); await page.click('[data-vdir="forward"]'); await page.click('[data-vstart="vocab"]'); await page.click("#vs_go"); await page.waitForSelector("#va");
+  await go(page, "#/vokabeln/" + b.db.vocab_collections.find(c => c.name === "Unité 1").id); await page.click('[data-vdir="forward"]'); await menue(page, '[data-vstart="vocab"]'); await page.click("#vs_go"); await page.waitForSelector("#va");
   await page.waitForFunction(() => Api.pending === 0); await page.evaluate(() => Api.idle()); b.offline = true; const id = await page.evaluate(() => TS.items[TS.index].vocab_id), v = b.db.vokabeln.find(x => x.id === id);
   await page.fill("#va", "meine eigene Antwort"); await page.click("#va_check"); await page.waitForSelector(".fb.bad"); await page.click("#va_override"); await page.waitForTimeout(200); await page.evaluate(() => Api.idle());
   const spaeter = new Date(Date.now() + 6e4).toISOString(); Object.assign(v, { reps: 7, last_reviewed_at: spaeter });
@@ -1853,6 +1855,56 @@ await scenario("Langsames Netz: Nach „Kann ich“ und am Ende einer Runde geht
   const vorher = await page.evaluate(() => xpTotal()); await page.evaluate(() => { const n = document.getElementById("mk_next"); n.click(); n.click(); }); await page.waitForSelector(".les-done", { timeout: 800 });
   assert.equal(await page.evaluate(v => xpTotal() - v - MKR.xp, vorher), 0, "XP nur einmal");
   b.langsam = 0; await page.waitForFunction(() => spZahl() === 0); assert.equal(einst(b, "kurs_training")["beispiel-bio:t1"].s, "nochmal"); assert.equal(einst(b, "xp_total"), await page.evaluate(() => xpTotal())); await ctx.close();
+});
+
+const V1 = (n, o) => Array.from({ length: n }, (_, i) => Object.assign({ id: 700 + i, begriff: "le mot" + "abcdefghijklmnopqrstuvwxyz"[i], bedeutung: "das Wort " + "abcdefghijklmnopqrstuvwxyz"[i], sprache: "Leçon 1", level: 0, next: iso(0) }, o));
+await scenario("Abhaken: Wort und Sammlung, Rückgängig, Zahlen, Klausur, neues Wort bleibt offen, wieder öffnen, zweites Gerät", async () => {
+  const b = new MockBackend(); b.db.vokabeln.push(...V1(6)); Object.assign(b.db.vokabeln.find(v => v.id === 701), { level: 2, reps: 2, correct_count: 3, interval_days: 5, next_review_at: "2026-01-01T00:00:00.000Z" }); const { ctx, page } = await open(b, { viewport: { width: 390, height: 844 } }); await login(page); await page.waitForFunction(() => !SYNCING && STATE.syncedAt);
+  const col = b.db.vocab_collections.find(c => c.name === "Leçon 1").id, da = () => page.evaluate(() => activeCards().filter(v => +v.id >= 700).map(v => +v.id).sort()), rot = () => page.evaluate(() => navBadge("vokabeln"));
+  const stand = JSON.stringify(b.db.vokabeln.find(v => v.id === 701));
+  await go(page, "#/vokabeln/" + col); await page.click('[data-fertig="701"]'); await page.waitForSelector(".toast-b"); assert.deepEqual(await da(), [700, 702, 703, 704, 705]);
+  assert.ok(!(await page.$('[data-fertig="701"]')), "steht nicht mehr bei den offenen"); await page.click('[data-vsicht="fertig"]'); assert.equal(await page.getAttribute('[data-fertig="701"]', "aria-checked"), "true");
+  await page.click('[data-fertig="701"]'); assert.equal((await da()).length, 6, "noch einmal antippen öffnet es wieder"); await page.click(".toast-b"); assert.equal((await da()).length, 5, "Rückgängig"); await page.waitForFunction(() => spZahl() === 0);
+  assert.deepEqual(einst(b, "vok_fertig"), { s: {}, w: { 701: 1 } }); assert.equal(JSON.stringify(b.db.vokabeln.find(v => v.id === 701)), stand, "Lernstand unberührt");
+  // Die ganze Sammlung
+  const vorher = await rot(); await menue(page, "#col_fertig"); assert.deepEqual(await da(), []); assert.notEqual(await rot(), vorher, "die Zahl am Reiter sinkt"); await go(page, "#/vokabeln");
+  assert.ok(!(await page.$$eval(".tile .tn", x => x.map(e => e.textContent))).includes("Leçon 1"), "keine Kachel mehr"); assert.match(await page.textContent("#vok_fertig"), /Abgehakt · 1 Sammlung/);
+  assert.deepEqual(await page.evaluate(() => todayPlan().items.filter(x => JSON.stringify(x).includes("Leçon 1"))), [], "nicht im Tagesplan"); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "kein Querscrollen");
+  await page.evaluate(async id => { const c = colById(id), r = await Api.insert("vokabeln", { begriff: "tout neuf", bedeutung: "ganz neu", collection_id: id, sprache: c.name, source_language: "fr", target_language: "de", level: 0, next: todayISO(), created_at: new Date(Date.now() + 1000).toISOString() }); STATE.vo.push(normVO(r)); bump(); route(); }, col);
+  assert.equal(await page.evaluate(() => activeCards().filter(v => v.begriff === "tout neuf").length), 1, "ein neues Wort ist offen"); assert.ok((await page.$$eval(".tile .tn", x => x.map(e => e.textContent))).includes("Leçon 1"), "und die Sammlung wieder da");
+  await page.evaluate(() => startTraining({ mode: "vocab", collection_id: ES.collections.find(c => c.name === "Leçon 1").id, direction: "forward" })); await page.waitForFunction(() => TS && TS.items.length);
+  assert.deepEqual(await page.evaluate(() => [...new Set(TS.items.map(i => cardById(i.vocab_id).begriff))]), ["tout neuf"], "die Runde fragt nur Offenes"); await page.evaluate(async () => { await tsFinish("abandoned", true); }); await page.waitForFunction(() => spZahl() === 0);
+  // Anderes Gerät: derselbe Stand, dort wieder öffnen
+  const p2 = await ctx.newPage(); await p2.route("**/*", r => b.handle(r)); await p2.goto(APP + "#/vokabeln/" + col); await p2.waitForFunction(() => STATE.loaded && !SYNCING && STATE.syncedAt); assert.equal(await p2.evaluate(c => cardsOf(c).filter(istFertig).length, col), 6);
+  await menue(p2, "#col_fertig"); await p2.waitForTimeout(100); await menue(p2, "#col_fertig"); assert.equal(await p2.evaluate(c => offene(cardsOf(c)).length, col), 7, "alles wieder offen"); await p2.waitForFunction(() => spZahl() === 0);
+  assert.deepEqual(einst(b, "vok_fertig"), { s: {}, w: {} }); assert.equal(JSON.stringify(b.db.vokabeln.find(v => v.id === 701)), stand, "genau da, wo es war");
+  // Für die Klausur zählt Abgehaktes als gelernt
+  const z = await p2.evaluate(c => { const k = { id: "kx", fach: "Französisch", datum: addDays(todayISO(), 9), vokabel_lektionen: ["Leçon 1"], vocab_collection_ids: [c] }; STATE.kl.push(k); bump(); const a = examPaket(k); sammlungFertigSetzen(c, true); const n = examPaket(k); return [examVocab(k).length, a.left, n.left, n.done]; }, col);
+  assert.deepEqual(z, [7, 6, 0, true], "Klausur-Paket"); await ctx.close();
+});
+
+await scenario("Schnell-Check: umdrehen, Kann ich, Noch nicht, zurück, dann genau die offenen lernen", async () => {
+  const b = new MockBackend(); b.db.vokabeln.push(...V1(3)); const { ctx, page } = await open(b, { viewport: { width: 390, height: 844 } }); await login(page); await page.waitForFunction(() => !SYNCING && STATE.syncedAt);
+  const col = b.db.vocab_collections.find(c => c.name === "Leçon 1").id; await go(page, "#/vokabeln/" + col); await page.click('a[href$="?check=1"]'); await page.waitForSelector("#vc_card");
+  assert.ok(!(await page.$("#vc_ja")), "erst umdrehen"); await page.click("#vc_card"); const eins = await page.evaluate(() => VC.ids[0]); await page.click("#vc_ja"); assert.ok(await page.evaluate(id => istFertig(cardById(id)), eins));
+  await page.click("#vc_back"); assert.ok(!(await page.evaluate(id => istFertig(cardById(id)), eins)), "zurück nimmt den Haken weg"); await page.click("#vc_um"); await page.click("#vc_ja");
+  await page.keyboard.press("Space"); await page.keyboard.press("ArrowLeft"); await page.click("#vc_um"); await page.click("#vc_edit"); await page.fill("#e_tr", "geändert"); await page.click("#e_save"); await page.waitForFunction(() => !document.getElementById("mbg"));
+  assert.ok((await page.textContent("#vc_card")).includes("geändert"), "Karte zeigt die Änderung"); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)); await page.click("#vc_nein"); await page.waitForSelector("#vc_lernen");
+  await page.waitForFunction(() => spZahl() === 0); assert.deepEqual(einst(b, "vok_fertig").w, { [eins]: 1 }, "nur eins abgehakt"); const nein = await page.evaluate(() => VC.nein.slice().sort());
+  await page.click("#vc_lernen"); await page.waitForFunction(() => TS && TS.status === "active"); assert.deepEqual(await page.evaluate(() => [...new Set(TS.items.map(i => String(i.vocab_id)))].sort()), nein); await playRoundUI(page); await page.waitForSelector(".done-mark");
+  assert.ok((await page.textContent("#fxStage")).includes("Runde geschafft")); await ctx.close();
+});
+
+await scenario("In der Runde: Wort ändern, Getipptes bleibt, Akzent antippen, abhaken; im Prüfungsmodus nicht", async () => {
+  const b = new MockBackend(); b.db.vokabeln.push(...V1(3, { level: 2, reps: 2, interval_days: 2, next_review_at: "2026-01-01T00:00:00.000Z" })); const { ctx, page } = await open(b, { viewport: { width: 390, height: 844 } }); await login(page); await page.waitForFunction(() => !SYNCING && STATE.syncedAt);
+  const col = b.db.vocab_collections.find(c => c.name === "Leçon 1").id, jetzt = () => page.evaluate(() => { const it = Engine.current(TS); return { id: String(it.vocab_id), kind: it.kind }; });
+  await page.evaluate(c => { cardsOf(c).forEach(v => Object.assign(v, { reps: 2, interval_days: 2, next_review_at: "2026-01-01T00:00:00.000Z" })); bump(); startTraining({ mode: "vocab", collection_id: c, direction: "reverse" }); }, col); await page.waitForSelector("#va"); const w = await jetzt();
+  assert.ok(!(await page.$("#fxStage .vk-ton")), "Vorlesen würde die Lösung verraten"); await page.fill("#va", "tt"); await page.evaluate(() => document.getElementById("va").setSelectionRange(1, 1)); await page.click('[data-akz="ê"]'); assert.equal(await page.inputValue("#va"), "têt", "Akzent an der Schreibmarke");
+  await page.click("#kk_edit"); await page.fill("#e_term", "la tête"); await page.fill("#e_tr", "der Kopf"); await page.click("#e_save"); await page.waitForFunction(() => !document.getElementById("mbg")); assert.equal((await jetzt()).id, w.id, "dieselbe Karte");
+  assert.equal((await page.textContent(".term")).trim(), "der Kopf"); assert.equal(await page.inputValue("#va"), "têt", "Getipptes ist noch da"); await page.fill("#va", "la tête"); await page.click("#va_check"); await page.waitForSelector(".fb.ok"); assert.ok(await page.$(".fx-card.fb-ok")); await page.click("#va_next");
+  await page.waitForFunction(id => String(Engine.current(TS).vocab_id) !== id, w.id); const z = await jetzt(); await page.click("#kk_fertig"); await page.waitForFunction(id => String(Engine.current(TS).vocab_id) !== id, z.id); assert.ok(await page.evaluate(id => istFertig(cardById(id)), z.id));
+  await playRoundUI(page); await page.waitForSelector(".done-mark"); assert.equal(await page.evaluate(id => TS.answers.filter(a => String(TS.items[a.index].vocab_id) === id && a.verdict).length, z.id), 0, "nicht mehr gefragt");
+  await page.evaluate(c => { TS = null; startTraining({ mode: "exam", collection_id: c, direction: "reverse" }); }, col); await page.waitForTimeout(400); assert.ok(!(await page.$("#kk_edit")), "Prüfungsmodus ohne Hilfen"); await ctx.close();
 });
 
 await scenario("Vokabeln: Hat sich viel angesammelt, gibt es jeden Tag ein Paket mit 20 Wörtern", async () => {

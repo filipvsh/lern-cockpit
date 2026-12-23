@@ -436,9 +436,6 @@ a.card.plan-card,.plan-card{display:grid;grid-template-columns:1fr auto;gap:var(
 .vl-lang:hover{filter:brightness(1.06)}.vl-lang:active{transform:scale(.98)}
 .vl-lang .vl-name{font-size:19px;font-weight:600}.vl-lang .vl-sub{font-size:13px;opacity:.9;grid-row:2}.vl-lang svg{grid-row:1/3;grid-column:2;width:26px;height:26px}
 @media(max-width:560px){.vl-card{padding:var(--s5)}.vl-dir{display:flex;width:100%}.vl-dir button{flex:1;padding:0 6px;font-size:12.5px}}
-.daily{display:flex;align-items:center;flex-wrap:wrap;gap:var(--s5);padding:var(--s5) var(--s6)}.daily .dm{flex:1;min-width:0}
-.daily .dm{flex:1;min-width:0}
-.daily .dact{display:flex;gap:var(--s2);flex-wrap:wrap}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:var(--s4)}
 .tile{position:relative;display:flex;flex-direction:column;gap:var(--s4);padding:var(--s5);background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-1);text-decoration:none;color:inherit;min-height:148px;transition:box-shadow var(--dur) var(--ease),transform var(--dur) var(--ease),border-color var(--dur)}
 .tile:hover{box-shadow:var(--sh-2);border-color:var(--line-2);transform:translateY(-1px)}
@@ -454,12 +451,6 @@ a.card.plan-card,.plan-card{display:grid;grid-template-columns:1fr auto;gap:var(
 .lang-h .t-sub{flex:1}
 .coll-tools{display:flex;gap:var(--s3);align-items:center;flex-wrap:wrap;margin-bottom:var(--s5)}
 .coll-tools .search{flex:1;min-width:200px}
-.vrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto;align-items:center;gap:var(--s4);padding:13px var(--s5)}
-.vrow+.vrow{border-top:1px solid var(--sep)}
-.vrow .vt{font-weight:500;font-size:15px;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis}
-.vrow .vb{color:var(--text-2);font-size:15px;overflow:hidden;text-overflow:ellipsis}
-.vrow .iconbtn{opacity:0}
-.vrow:hover .iconbtn{opacity:1}
 .lvl{display:inline-flex;gap:3px}.lvl i{width:6px;height:6px;border-radius:50%;background:var(--fill-3)}.lvl i.on{background:var(--accent)}
 .dirsw{display:flex;align-items:center;gap:var(--s3)}
 .dirsw .t-sub{white-space:nowrap}.dirsw{min-width:0;max-width:100%}
@@ -585,9 +576,8 @@ body.focus{background:var(--surface)}
 .km-sub{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;margin-top:10px;font-size:14px}.km-sub .prog{grid-column:1/-1}
 .km-go{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3) var(--s5);margin-bottom:var(--s5)}.km-go>div:first-child{flex:1;min-width:160px}
 .km-row-h{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:var(--s2) var(--s3)}.km-row-h>span{display:flex;flex-wrap:wrap;gap:6px}
-.km-words summary{cursor:pointer;font-weight:600}.km-wl{margin-top:var(--s3);display:grid;gap:2px}
-.km-w{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--sep);font-size:14px}.km-w b{font-weight:600;overflow-wrap:anywhere}.km-w span{color:var(--text-2);overflow-wrap:anywhere}
-.km-dot{display:inline-flex}.km-words{margin-top:var(--s5)}
+.km-words summary{cursor:pointer;font-weight:600}
+.km-words{margin-top:var(--s5)}
 .km-pick{display:grid;gap:6px;max-height:50vh;overflow:auto}.km-pk{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:var(--r-sm);background:var(--fill)}.km-pk span:nth-child(2){flex:1}
 .km-actions{display:flex;flex-wrap:wrap;gap:var(--s2);margin-bottom:var(--s5)}
 .km-th{display:flex;align-items:center;gap:var(--s3);padding:10px 0;border-bottom:1px solid var(--sep)}.km-tt{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
@@ -850,9 +840,6 @@ mark.dif{background:var(--orange-weak);color:var(--orange);border-radius:3px;pad
 .dif-ans{font-size:17px}
 .linkbtn{background:none;border:none;padding:0;font:inherit;color:var(--accent);cursor:pointer;text-decoration:underline}
 .done-mark{width:56px;height:56px;border-radius:50%;background:var(--green-weak);color:var(--green);display:grid;place-items:center;margin:0 auto var(--s4)}.done-mark svg{width:28px;height:28px}
-.ladder{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:var(--s3)}
-.rung{border-radius:10px;padding:10px 6px;text-align:center;background:var(--fill-2)}.rung b{display:block;font-size:20px;font-variant-numeric:tabular-nums}.rung span{font-size:12px;color:var(--text-2)}
-.rung.learning{background:var(--orange-weak)}.rung.short{background:var(--accent-weak)}.rung.mid{background:color-mix(in srgb,var(--green) 9%,transparent)}.rung.long{background:var(--green-weak)}.rung.long b{color:var(--green)}
 .stage{font-size:12px;font-weight:600;border-radius:6px;padding:2px 7px;white-space:nowrap}.stage.new{background:var(--fill-2);color:var(--text-2)}.stage.learning{background:var(--orange-weak);color:var(--orange)}.stage.short{background:var(--accent-weak);color:var(--accent)}.stage.mid,.stage.long{background:var(--green-weak);color:var(--green)}
 .howto{margin-top:var(--s5)}.howto summary{cursor:pointer;font-weight:600;list-style:none}.howto summary::-webkit-details-marker{display:none}.howto ol{margin:var(--s3) 0 0 1.2em;display:grid;gap:8px}.howto .src{font-size:12px;color:var(--text-3);margin-top:var(--s3)}
 .fx-done .num{font-size:64px}
@@ -1056,9 +1043,7 @@ a.klb{display:flex;align-items:center;gap:8px;text-decoration:none}
  .sub-it .st .prog{display:none}
  .sub-it .ex{padding:0 var(--s4) var(--s5) var(--s4)}
  .sub-add{padding:12px var(--s4)}
- .daily{flex-wrap:wrap;padding:var(--s5)}.daily .dact{width:100%}.daily .dact .btn{flex:1}
  .tiles{grid-template-columns:1fr 1fr;gap:var(--s3)}.tile{min-height:132px;padding:var(--s4)}.tile .due{top:var(--s4);right:var(--s4)}
- .vrow{grid-template-columns:1fr auto;gap:2px var(--s3);padding:12px var(--s4)}.vrow .vb{grid-row:2;grid-column:1;font-size:14px}.vrow .lvl{grid-row:1/3;grid-column:2}.vrow .iconbtn{display:none}
  .fx-stage{padding:var(--s7) var(--s4) 130px}
  .fx-title{font-size:28px}
  .fx-card{padding:var(--s7) var(--s5);min-height:240px;border-radius:22px}
@@ -1127,9 +1112,6 @@ a.weak{display:flex;align-items:center;gap:14px;color:var(--text);text-decoratio
 .weak-meta{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);margin-top:8px;font-size:12px;color:var(--text-2)}
 .st-trail .prog{width:64px}.st-trail .pct{font-size:13px;color:var(--text-2);width:38px;text-align:right}
 /* Vokabeln */
-button.vrow{width:100%;border:none;background:none;font:inherit;text-align:left;cursor:pointer;color:inherit;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto;transition:background var(--dur)}
-button.vrow:hover{background:var(--surface-2)}
-.vstat{white-space:nowrap}
 .vstats{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--text-2);margin-bottom:var(--s4)}
 /* Lernplan: Ebenen */
 .topic{display:flex;flex-direction:column;gap:var(--s3)}
@@ -1158,7 +1140,6 @@ button.vrow:hover{background:var(--surface-2)}
 @media(max-width:720px){
  .match{grid-template-columns:1fr 1fr;gap:var(--s2)}.opt-choice{padding:11px 12px;font-size:14px}
  .answer-input{font-size:18px}
- button.vrow{grid-template-columns:1fr auto}.vrow .vstat{display:none}
  .topic-h{flex-direction:column;align-items:flex-start}
  .weak-meta{flex-direction:column;align-items:flex-start}
  .plan-foot{flex-direction:column;align-items:stretch}
@@ -1258,6 +1239,7 @@ a.ku-crash-card{display:flex;align-items:center;gap:14px;margin:12px 0;color:var
 </style>
 <link rel="stylesheet" href="css/buch.css">
 <link rel="stylesheet" href="css/training.css">
+<link rel="stylesheet" href="css/vokabeln.css">
 </head>
 <body>
 <div class="app">
@@ -1295,7 +1277,7 @@ a.ku-crash-card{display:flex;align-items:center;gap:14px;margin:12px 0;color:var
 /* =====================================================================
    LERN-COCKPIT · Core (Schulorganisation, gemeinsame Helfer)
    ===================================================================== */
-const APP_VERSION="53";   // bei jedem Update erhöhen – gleich wie CACHE in sw.js (Test prüft das), unten auf der Startseite sichtbar
+const APP_VERSION="54";   // bei jedem Update erhöhen – gleich wie CACHE in sw.js (Test prüft das), unten auf der Startseite sichtbar
 /* ---------- SUPABASE ---------- */
 const SB_URL="https://tafksekafwihvrwxxzdh.supabase.co";
 const SB_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRhZmtzZWthZndpaHZyd3h4emRoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgzNjYxNjAsImV4cCI6MjEwMzk0MjE2MH0.25GTHOHZikQAIKkk7SCtBLHyc3fX9KWMNC6RBFJ0dXQ";
@@ -1919,6 +1901,7 @@ if(!location.hash)location.hash="#/dashboard";
 <script src="js/push.js"></script>
 <script src="js/rechner.js"></script>
 <script src="js/content-packs.js"></script>
+<script src="js/views-vokabeln.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

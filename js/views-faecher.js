@@ -38,8 +38,8 @@ function fachExtras(f, k) {
   if (/Mathe/.test(f) && !k) learn.push(matheCard());
   if (f === "Französisch" && !k) learn.push(drillCard());
   const lang = FACH_LANG[f];
-  if (lang && !k) { const cols = ES.collections.filter(c => !isArchived(c.id) && (c.source_language === lang)); const n = cols.reduce((a, c) => a + cardsOf(c.id).length, 0);
-    learn.push('<a class="card dr-card" href="#/vokabeln"><span class="dr-ic">🗂️</span><span class="dr-tx"><b>Vokabeln</b><span class="t-sub">' + plural(cols.length, "Sammlung", "Sammlungen") + ' · ' + n + ' Wörter</span></span><span class="chev">' + ICO.chev + '</span></a>'); }
+  if (lang && !k) { const cols = activeCols().filter(c => c.source_language === lang && !sammlungIstFertig(c.id)); const n = langPool(lang).length;
+    learn.push('<a class="card dr-card" href="#/vokabeln"><span class="dr-ic">🗂️</span><span class="dr-tx"><b>Vokabeln</b><span class="t-sub">' + (n ? plural(cols.length, "Sammlung", "Sammlungen") + ' · ' + plural(n, "Wort", "Wörter") + ' zum Lernen' : 'nichts offen') + '</span></span><span class="chev">' + ICO.chev + '</span></a>'); }
   fachTests(f).forEach(t => learn.push('<a class="card dr-card" href="#/lernplan/' + esc(t.id) + '"><span class="dr-ic">📝</span><span class="dr-tx"><b>Vokabeltest ' + esc(fmtDL(t.datum)) + '</b><span class="t-sub">' + esc(t.thema || "") + '</span></span><span class="chev">' + ICO.chev + '</span></a>'));
   const errs = typeof fehlerOf === "function" ? fehlerOf(f) : [];
   if (errs.length) learn.push('<a class="card dr-card fa-err" href="#/fehler?fach=' + encodeURIComponent(f) + '"><span class="dr-ic">📕</span><span class="dr-tx"><b>Fehlerheft: ' + errs.length + ' Fehler</b><span class="t-sub">Genau die Aufgaben, die du falsch hattest – jetzt üben</span></span><span class="chev">' + ICO.chev + '</span></a>');
@@ -70,8 +70,8 @@ V.fach = () => {
   const items = [];
   items.push(fachExamRows(f));
   fachTests(f).forEach(t => items.push(flRow({ href: "#/lernplan/" + esc(t.id), ico: "🔤", t: "Vokabeltest · " + esc(fmtDL(t.datum)), sub: esc(t.thema || "") + ' · in ' + daysUntil(t.datum) + ' Tagen' })));
-  if (lang) { const cols = ES.collections.filter(c => !isArchived(c.id) && c.source_language === lang); const n = cols.reduce((a, c) => a + cardsOf(c.id).length, 0);
-    items.push(flRow({ href: "#/vokabeln", ico: "🗂️", t: "Vokabeln", sub: plural(cols.length, "Sammlung", "Sammlungen") + " · " + n + " Wörter" })); }
+  if (lang) { const cols = activeCols().filter(c => c.source_language === lang && !sammlungIstFertig(c.id)); const n = langPool(lang).length;
+    items.push(flRow({ href: "#/vokabeln", ico: "🗂️", t: "Vokabeln", sub: n ? plural(cols.length, "Sammlung", "Sammlungen") + " · " + plural(n, "Wort", "Wörter") + " zum Lernen" : "nichts offen" })); }
   const errs = typeof fehlerOf === "function" ? fehlerOf(f) : [];
   items.push(flRow({ href: errs.length ? "#/fehler?fach=" + encodeURIComponent(f) : "", ico: "📕", t: "Fehlerheft", sub: errs.length ? errs.length + " Fehler zum Üben – genau die Aufgaben, die du falsch hattest" : "Keine Fehler offen" }));
   const hw = fachHW(f);

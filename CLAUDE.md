@@ -63,6 +63,10 @@ termKey(), examKeys, blitzKeys, testsKey, crSheet …). Klausur-Kacheln, Empfehl
   Am Vorabend kommen Merkblatt und Tasche dazu, nach 21 Uhr stehen sie vorn. Am Klausurtag zeigt `dashHeute` nur noch Uhrzeit, Merkblatt, Tasche und „Klausur geschrieben“.
 - „Später“ und „Schon erledigt“ merkt sich `einstellungen.plan_merk`. Angefangene Übungen, die länger als 3 Stunden liegen, verdecken den Plan nicht mehr (`tsLiegt`).
 - **Vokabeln in Tagespaketen:** Sind mehr als 20 fällig, gilt überall ein Paket von 20 (`vocabPaket`), neue Wörter kommen erst danach wieder dazu.
+- **Abgehakt = „Kann ich schon“** (`istFertig`, `offene`, `fertigSetzen`, `sammlungFertigSetzen` in store.js): gilt überall gleich (Wortliste, Schnell-Check, Runde, Fenster „Wort ändern“). Das Wort
+  kommt in keiner Runde, keinem Plan und keiner Zahl mehr vor, der Lernstand bleibt unberührt, und es ist jederzeit umkehrbar. Gespeichert in `einstellungen.vok_fertig = { s: { <Sammlung>: <Zeitpunkt> },
+  w: { <Karte>: 1 | 0 } }`, das Wort geht vor. Wörter, die nach dem Zeitpunkt dazukommen, sind offen. Neue Zähler immer mit `offene(...)` oder `activeCards()` rechnen.
+- **Vokabelseiten** stehen in `js/views-vokabeln.js`, Stile in `css/vokabeln.css`. Wortlisten immer mit `wortListe` + `bindWortliste` (Kreis = abhaken, Wort = ändern, Lautsprecher = vorlesen).
   Der Schritt übt genau die Karten, die er ankündigt: `planCards()` für den Tag, `examPaket(k)` für Klausur-Wörter (höchstens eine Runde, neue Wörter gehen vor).
 - **Speichern** (`js/speichern.js`): `setSetting` gilt sofort, bleibt auf dem Gerät, bis der Server es hat, und wird dort mit dem Stand anderer Geräte
   zusammengeführt (Stand vorher, hier, dort; siehe `docs/ARCHITEKTUR.md`). Die Oberfläche wartet nie darauf; wer den Server wirklich braucht: `await Api.idle()`.

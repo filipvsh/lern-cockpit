@@ -72,9 +72,10 @@ function vocabItem(c, dir) { return { kind: "vocab", key: "v:" + c.id, vocab_id:
 function topicItemsFor(st, max) { return Engine.buildTopicItems(st, topicById(st.topic_id), ES.exercises, lastExerciseResult, max); }
 /** Sprache einer Karte (aus der Sammlung, sonst von der Karte selbst) */
 const cardLang = v => { const c = colById(v.collection_id); return (c && c.source_language) || v.source_language || null; };
-/** Alle aktiven Karten einer Sprache – Wörter für eine anstehende Prüfung zuerst */
-function langPool(lang) {
-  const cards = activeCards().filter(v => cardLang(v) === lang);
+/** Alle aktiven Karten einer Sprache – Wörter für eine anstehende Prüfung zuerst. rest: ohne die Wörter, die eine nahe Klausur selbst einplant */
+function langPool(lang, rest) {
+  let cards = activeCards().filter(v => cardLang(v) === lang);
+  if (rest) { const p = new Set(planCards()), r = cards.filter(v => p.has(v)); if (r.length) cards = r; }
   const soon = new Set(upcomingKL().filter(k => daysUntil(k.datum) <= 30).flatMap(k => linkedCollections(k).map(c => c.id)));
   return soon.size ? cards.filter(v => soon.has(v.collection_id)).concat(cards.filter(v => !soon.has(v.collection_id))) : cards;
 }
@@ -119,7 +120,7 @@ function vocabChooser(pool, daysLeft, start) {
 /** Themen-Gruppe aus Sammlungen mit gleichem Namensanfang (z. B. „Fahrschule · …“), in Namensreihenfolge der Gruppe */
 const GROUPS = {};   // z. B. { fahrschule: { name: "Fahrschule", re: /^Fahrschule\b/i } } – eigener Knopf im Kasten „Vokabeln lernen“
 const groupCols = g => GROUPS[g] ? activeCols().filter(c => GROUPS[g].re.test(c.name)).sort((a, b) => /extra/i.test(a.name) - /extra/i.test(b.name)) : [];
-const groupPool = g => groupCols(g).flatMap(c => cardsOf(c.id));
+const groupPool = g => offene(groupCols(g).flatMap(c => cardsOf(c.id)));
 /** cfg: {mode, collection_id, subtopic_id, exam_id, topic_id, direction, count, minutes, ref, label} · plan: genau die Karten aus dem Tagesplan ·
     paket: Tagespaket der Klausur-Wörter (examPaket) */
 function buildSessionFromConfig(cfg) {
@@ -130,10 +131,11 @@ function buildSessionFromConfig(cfg) {
   const exam = cfg.exam_id != null && cfg.exam_id !== "" ? klById(cfg.exam_id) : (st ? examOfSub(st) : null);
   const focus = focusCollections();
   const vk = cfg.exam_vocab != null ? klById(cfg.exam_vocab) : null;
-  const pool = col ? cardsOf(col.id) : vk ? examVocab(vk) : cfg.group ? groupPool(cfg.group) : cfg.lang ? langPool(cfg.lang) : cfg.plan ? planCards() : focus ? STATE.vo.filter(v => focus.includes(v.collection_id)) : activeCards();
+  const wahl = cfg.ids ? cfg.ids.map(cardById).filter(Boolean) : col ? cardsOf(col.id) : vk ? examVocab(vk) : cfg.group ? groupPool(cfg.group) : cfg.lang ? langPool(cfg.lang, cfg.rest) : cfg.plan ? planCards() : focus ? STATE.vo.filter(v => focus.includes(v.collection_id)) : activeCards();
+  const pool = offene(wahl).length ? offene(wahl) : wahl;   // Abgehaktes kommt nicht dran. Ist alles abgehakt und er startet trotzdem, dann eben alles
   if (cfg.mode === "vocab") {
     // „Vokabeln lernen“ mit Sprachwahl: bewusst gestartet → neue Wörter auch über das Tageslimit hinaus (pro Runde bleibt es bei maxNew)
-    let q = Engine.buildVocabQueue(pool, { now, limit: Math.min(count, Engine.ROUND.maxCards), mode: "review", newLimit: cfg.lang || cfg.group || vk ? Engine.ROUND.maxNew : Math.min(Engine.ROUND.maxNew, newLeftToday()), refresh: setting("vokabel_auffrischen", true) !== false ? 3 : 0, shuffle: setting("zufall", true) !== false });
+    let q = Engine.buildVocabQueue(pool, { now, limit: Math.min(count, Engine.ROUND.maxCards), mode: "review", newLimit: cfg.lang || cfg.group || cfg.ids || vk ? Engine.ROUND.maxNew : Math.min(Engine.ROUND.maxNew, newLeftToday()), refresh: setting("vokabel_auffrischen", true) !== false ? 3 : 0, shuffle: setting("zufall", true) !== false });
     if (vk && cfg.paket) { const p = examPaket(vk), alt = pool.filter(v => !Engine.isNew(v)); q = Engine.buildVocabQueue(alt, { now, limit: p.alt, newLimit: 0, shuffle: setting("zufall", true) !== false }).concat(pool.filter(Engine.isNew).slice(0, p.fresh)); }
     // Selbst gewählte Mischung (Fach-Seite): neu · fällig · lange her · alle
     if (cfg.vmix && cfg.vmix !== "mix") { q = vocabMix(pool, cfg.vmix, now); label = " · " + (VMIX[cfg.vmix] || ["", ""])[0]; }
@@ -143,7 +145,7 @@ function buildSessionFromConfig(cfg) {
       label = " · Zusatzrunde"; extraRound = true;
     }
     round = Engine.buildRound(q, { direction: dir }); items = round.items;
-    label = (col ? col.name : vk ? vk.fach + "-Klausur · Vokabeln" : cfg.group && GROUPS[cfg.group] ? GROUPS[cfg.group].name : cfg.lang ? langName(cfg.lang) : "Vokabeln") + label; scope = { collection_id: col ? col.id : null, exam_id: vk ? vk.id : null, subject: col ? langName(col.source_language) : vk ? vk.fach : cfg.lang ? langName(cfg.lang) : null };
+    label = (col ? col.name : vk ? vk.fach + "-Klausur · Vokabeln" : cfg.group && GROUPS[cfg.group] ? GROUPS[cfg.group].name : cfg.lang ? langName(cfg.lang) : "Vokabeln") + label; if (cfg.ref_col && colById(cfg.ref_col)) label = colById(cfg.ref_col).name + " · Auswahl"; scope = { collection_id: col ? col.id : cfg.ref_col || null, exam_id: vk ? vk.id : null, subject: col ? langName(col.source_language) : vk ? vk.fach : cfg.lang ? langName(cfg.lang) : null };
   } else if (cfg.mode === "errors") {
     const cards = Engine.buildVocabQueue(pool, { mode: "errors", limit: count });
     const exItems = troubleExercises().filter(e => !st || e.subtopic_id === st.id).slice(0, 8).map(e => { const s = subById(e.subtopic_id); return Engine.exerciseItem(e, s, s && topicById(s.topic_id)); });
@@ -157,7 +159,7 @@ function buildSessionFromConfig(cfg) {
   } else if (cfg.mode === "mixed") {
     const subs = st ? [st] : exam ? subsOfExam(exam.id) : priorities().slice(0, 3).map(p => p.subtopic);
     const exItems = subs.flatMap(s => topicItemsFor(s, 3).filter(i => !i.template || i.exercise.type === "short_writing").slice(0, 2));
-    const cardPool = exam ? STATE.vo.filter(v => linkedCollections(exam).some(c => c.id === v.collection_id)) : pool;
+    const cardPool = exam ? offene(examVocab(exam)) : pool;
     const cards = Engine.buildVocabQueue(cardPool.length ? cardPool : pool, { now, limit: 11, mode: "review", allowAhead: true });
     items = Engine.buildMixedItems({ cards, pool: cardPool.length ? cardPool : pool, direction: dir, exerciseItems: exItems });
     label = "Gemischt" + (exam ? " · " + exam.fach : col ? " · " + col.name : "");
@@ -179,7 +181,7 @@ function buildSessionFromConfig(cfg) {
       let q = k ? Engine.testQueue(cards, { now, daysLeft: daysUntil(k.datum), testDay: testDayMs(k) }) : [];
       // Höchstens ROUND.maxNew neue Wörter pro Runde – der Rest kommt in der nächsten Runde
       let nNew = 0; q = q.filter(c => !Engine.isNew(c) || nNew++ < Engine.ROUND.maxNew).slice(0, Engine.ROUND.maxCards);
-      if (!q.length) { q = cards.filter(c => !Engine.isNew(c)).map(v => [v, Engine.recallProbability(v, testDayMs(k))]).sort((a, b) => a[1] - b[1]).slice(0, 10).map(x => x[0]); label = " · Zusatzrunde"; extraRound = true; }
+      if (!q.length) { q = (offene(cards).length ? offene(cards) : cards).filter(c => !Engine.isNew(c)).map(v => [v, Engine.recallProbability(v, testDayMs(k))]).sort((a, b) => a[1] - b[1]).slice(0, 10).map(x => x[0]); label = " · Zusatzrunde"; extraRound = true; }
       round = Engine.buildRound(q, { direction: tdir }); items = round.items;
     } else {
       items = Engine.shuffle(cards).slice(0, 80).map((c, i) => vocabItem(c, Engine.pickDir(tdir, i)));
@@ -355,7 +357,7 @@ function stageHead(item) {
   if (TS.round && (item.kind === "vocab" || item.kind === "vocab_study")) {
     // Runde: Fortschritt = richtige Antworten aus dem Kopf bis zum Ziel → klares Ende
     const rp = Engine.roundProgress(TS);
-    prog = '<div class="fx-progress" title="Neue Wörter brauchen 3 richtige Antworten, Wiederholungen eine">' + progBar(rp.need ? rp.got / rp.need * 100 : 0) + '<span>' + (rp.left ? "noch " + rp.left + "× richtig" : "geschafft") + ' · ' + rp.doneWords + ' von ' + rp.words + ' Wörtern</span></div>';
+    prog = '<div class="fx-progress worte" title="Jedes Feld ist ein Wort. Neue Wörter brauchen 3 richtige Antworten, Wiederholungen eine."><div class="fx-seg">' + Object.entries(TS.prog).map(([id, p]) => '<i class="' + (p.got >= p.need ? "ok" : "") + (id === String(item.vocab_id) ? " jetzt" : "") + '"><b style="width:' + Math.min(100, p.got / p.need * 100) + '%"></b></i>').join("") + '</div><span>' + rp.doneWords + ' von ' + rp.words + ' Wörtern sitzen</span></div>';
   }
   return '<div class="fx-ctx">' + esc(ctx) + '</div>' + (title ? '<h1 class="fx-title">' + esc(title) + '</h1>' : '') + prog;
 }
@@ -394,14 +396,30 @@ function cardExtras(card) {
 function renderStudy(item) {
   const card = cardById(item.vocab_id); if (!card) { nextItem(); return; }
   const s = Engine.vocabSides(card, item.direction);
-  setStage(stageHead(item) + '<div class="fx-card"><div class="kind">Neues Wort · einprägen</div><div class="term' + (s.prompt.length > 22 ? " long" : "") + '" style="text-align:center">' + esc(s.prompt) + '</div><div class="study-ans">' + esc(s.answer) + '</div>' + cardExtras(card) + copyField(s.answers, "Einmal abschreiben") + '<div class="t-sub" style="margin-top:var(--s3)">Gleich fragt dich die App danach – dann ohne Vorlage.</div></div>',
-    '<button class="btn plain" id="st_known">Kenne ich schon</button><span class="grow"></span><button class="btn primary lg" id="st_next" disabled>Weiter</button>');
+  setStage(stageHead(item) + '<div class="fx-card">' + kartenKnoepfe(card, true) + '<div class="kind">Neues Wort · einprägen</div><div class="term' + (s.prompt.length > 22 ? " long" : "") + '" style="text-align:center">' + esc(s.prompt) + '</div><div class="study-ans">' + esc(s.answer) + '</div>' + cardExtras(card) + copyField(s.answers, "Einmal abschreiben") + akzentLeiste(s.lang, "vc") + '<div class="t-sub" style="margin-top:var(--s3)">Gleich fragt dich die App danach – dann ohne Vorlage.</div></div>',
+    '<button class="btn" id="st_known" title="Abhaken: kommt nicht mehr dran">' + ICO.check + 'Kann ich schon</button><span class="grow"></span><button class="btn primary lg" id="st_next" disabled>Weiter</button>');
   const go = () => { Engine.roundAfter(TS, item, "studied"); nextItem(); };
+  bindKartenKnoepfe(card, item);
   bindCopy(s.answers, s.lang, ok => { document.getElementById("st_next").disabled = !ok; });
   document.getElementById("st_next").onclick = go;
-  document.getElementById("st_known").onclick = () => { markCardKnown(card); Engine.roundAfter(TS, item, "known"); nextItem(); };
+  document.getElementById("st_known").onclick = () => wortAbhaken(card, item);
 }
-/** „Kann ich schon“: direkt in die Langzeit-Stufe, nächste Kontrolle in KNOWN_DAYS Tagen */
+/** Knöpfe an der Karte: vorlesen (nur wenn es die Lösung nicht verrät), ändern, abhaken. Im Prüfungsmodus keine */
+function kartenKnoepfe(card, ton) {
+  if (TS.mode === "exam") return "";
+  return '<div class="kk">' + (ton ? tonKnopf(card) : "") + '<button type="button" class="iconbtn edit" id="kk_edit" aria-label="Wort ändern" title="Wort ändern">' + ICO.edit + '</button>' + (TS.round && Engine.current(TS).kind !== "vocab_study" ? '<button type="button" class="iconbtn edit" id="kk_fertig" aria-label="Kann ich: abhaken" title="Kann ich: abhaken, kommt nicht mehr dran">' + ICO.check + '</button>' : '') + '</div>';
+}
+function bindKartenKnoepfe(card, item) {
+  const q = id => document.getElementById(id), t = document.querySelector("#fxStage .vk-ton"), e = q("kk_edit"), f = q("kk_fertig");
+  if (t) t.onclick = () => sprich(card); if (e) e.onclick = () => vocabModal(card); if (f) f.onclick = () => wortAbhaken(card, item);
+  bindAkzente(q("fxStage"));
+}
+/** Aus der laufenden Runde heraus abhaken: Das Wort ist für die Runde erledigt und kommt auch später nicht mehr */
+function wortAbhaken(card, item) {
+  if (!TS || Engine.current(TS) !== item) return;
+  fertigSetzen([card], true); if (TS.round) Engine.roundAfter(TS, item, "known"); toast("„" + card.begriff + "“ abgehakt"); nextItem();
+}
+/** Direkt in die Langzeit-Stufe, nächste Kontrolle in KNOWN_DAYS Tagen (Inhalts-Pakete). Filip selbst hakt mit fertigSetzen ab */
 function markCardKnown(card) {
   const p = Engine.markKnown(card, Date.now());
   return dbStand(card.id, Object.assign({}, p, { level: 5, next: p.next_review_at.slice(0, 10) }));
@@ -419,13 +437,13 @@ function renderVocab(item) {
     fbHtml = v === "correct" ? feedbackBox("ok", "Richtig", UI.check.note ? esc(UI.check.note) : (s.answers.length > 1 ? "Auch richtig: " + esc(s.answers.filter(a => a !== Engine.normalize(UI.given)).slice(0, 3).join(" · ")) : ""))
       : v === "almost" ? feedbackBox("almost", "Fast richtig", esc(UI.check.note) + (UI.check.expected ? '<br><span class="t-sub">' + diffHtml(UI.given, s.answer) + '</span>' : ""))
       : feedbackBox("bad", "Nicht ganz", 'Richtig: <b class="dif-ans">' + (UI.given ? diffHtml(UI.given, s.answer) : esc(s.answer)) + '</b>' + (UI.check.note ? "<br>" + esc(UI.check.note) : "") + cardExtras(card) +
-          (mustCopy ? copyField(s.answers, "Tipp die richtige Lösung einmal ab") + '<div class="t-sub" style="margin-top:6px">Das Wort kommt nach ein paar anderen noch einmal – dann aus dem Kopf.</div>' : "") +
+          (mustCopy ? copyField(s.answers, "Tipp die richtige Lösung einmal ab") + akzentLeiste(s.lang, "vc") + '<div class="t-sub" style="margin-top:6px">Das Wort kommt nach ein paar anderen noch einmal – dann aus dem Kopf.</div>' : "") +
           ((+card.lapses || 0) >= 3 ? '<div class="t-sub" style="margin-top:8px">Hartnäckiges Wort. Eine Eselsbrücke hilft: <button class="linkbtn" id="va_note">Merkhilfe notieren</button></div>' : ""));
   }
-  setStage(stageHead(item) + '<div class="fx-card"><div class="kind">' + (item.retry ? "Noch einmal aus dem Kopf" : "Übersetze") + '</div><div class="term' + (s.prompt.length > 22 ? " long" : "") + '" style="text-align:center">' + esc(s.prompt) + '</div><input id="va" class="answer-input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Deine Antwort" value="' + esc(UI.given || "") + '"' + (fb ? " readonly" : "") + '>' + fbHtml + '</div>',
+  setStage(stageHead(item) + '<div class="fx-card' + (fb && TS.feedback ? " fb-" + (UI.check.verdict === "wrong" ? "bad" : "ok") : "") + '">' + kartenKnoepfe(card, fb && TS.feedback || item.direction !== "reverse") + '<div class="kind">' + (item.retry ? "Noch einmal aus dem Kopf" : "Übersetze") + '</div><div class="term' + (s.prompt.length > 22 ? " long" : "") + '" style="text-align:center">' + esc(s.prompt) + '</div><input id="va" class="answer-input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Deine Antwort" value="' + esc(UI.given || "") + '"' + (fb ? " readonly" : "") + '>' + (fb ? "" : akzentLeiste(s.lang, "va")) + fbHtml + '</div>',
     fb ? (UI.check.verdict === "wrong" && TS.feedback ? '<button class="btn" id="va_override" title="Wenn deine Antwort auch richtig ist">Ich hatte recht</button>' : '') + '<span class="grow"></span><button class="btn primary lg" id="va_next"' + (mustCopy ? " disabled" : "") + '>Weiter</button>'
        : '<button class="btn plain" id="va_skip">Weiß ich nicht</button><span class="grow"></span><button class="btn primary lg" id="va_check">Antwort prüfen</button>');
-  const inp = document.getElementById("va");
+  const inp = document.getElementById("va"); bindKartenKnoepfe(card, item);
   if (!fb) {
     setTimeout(() => inp.focus(), 30);
     let auto = null;
@@ -724,29 +742,26 @@ function renderRoundSummary(sum, mins) {
   const firstWrong = ids.filter(id => TS.prog[id].wrong > 0).length;
   const k = TS.test ? klById(TS.scope.exam_id) : null; const col = TS.scope.collection_id ? colById(TS.scope.collection_id) : null;
   const cfg0 = TS.cfg || {}, vk = cfg0.exam_vocab != null ? klById(cfg0.exam_vocab) : null;
-  const pool = k ? testCards(k) : col ? cardsOf(col.id) : vk ? examVocab(vk) : cfg0.group ? groupPool(cfg0.group) : cfg0.lang ? langPool(cfg0.lang) : cfg0.plan ? planCards() : activeCards();
+  const pool = k ? testCards(k) : col ? cardsOf(col.id) : vk ? examVocab(vk) : cfg0.group ? groupPool(cfg0.group) : cfg0.lang ? langPool(cfg0.lang, cfg0.rest) : cfg0.plan ? planCards() : activeCards();
   const name = k ? vtName(k) : col ? col.name : vk ? "Wörter für die " + vk.fach + "-Klausur" : cfg0.lang ? langName(cfg0.lang) : "Alle Vokabeln";
-  const paket = k ? null : vk ? examPaket(vk) : vocabPaket(pool), day = k ? { open: testQueueOf(k).length, tomorrow: 0 } : Object.assign(dayStatus(pool), vk || paket.gestaut ? { open: paket.rest } : null);
+  const paket = k ? null : vk ? examPaket(vk) : vocabPaket(offene(pool)), day = k ? { open: testQueueOf(k).length, tomorrow: 0 } : Object.assign(dayStatus(offene(pool)), vk || paket.gestaut ? { open: paket.rest } : null);
   const nextPlan = todayPlan().items.find(i => !i.done && i.key !== TS.planKey);
   const planDone = !!TS.planKey && (todayPlan().items.find(i => i.key === TS.planKey) || { done: true }).done;   // Schritt aus dem Tagesplan geschafft → weiter im Plan
   const schwer = cards.filter(c => TS.prog[c.id].wrong > 0).slice(0, 8);
-  const stages = ["new", "learning", "short", "mid", "long"]; const names = { new: "Neu", learning: "Lernen", short: "Kurzzeit", mid: "Gefestigt", long: "Langzeit" };
-  const cnt = {}; pool.forEach(v => { const st = Engine.stageOf(v).key; cnt[st] = (cnt[st] || 0) + 1; });
-  const ladder = '<div class="ladder">' + stages.map(st => '<div class="rung ' + st + '"><b>' + (cnt[st] || 0) + '</b><span>' + names[st] + '</span></div>').join("") + '</div>';
   const nextTxt = paket && paket.gestaut ? (paket.rest ? "Von deinem Paket für heute sind noch " + plural(paket.rest, "Wort", "Wörter") + " offen." : "Dein Paket für heute ist geschafft." + (vk && daysUntil(vk.datum) < 2 ? "" : " Morgen kommt das nächste."))
     : day.open ? "Heute ist noch etwas offen: " + plural(day.open, "Wort", "Wörter") + "."
     : k ? "Für heute bist du mit diesem Test fertig. Morgen geht es weiter."
     : "Fertig für heute. " + (day.tomorrow ? "Morgen " + (day.tomorrow === 1 ? "kommt 1 Wort" : "kommen " + day.tomorrow + " Wörter") + " wieder dran." : day.nextAt ? "Die nächste Wiederholung ist am " + new Date(day.nextAt).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" }) + "." : "");
   setStage('<div class="fx-done"><div class="done-mark">' + ICO.check + '</div><div class="eyebrow">' + esc(modeName()) + ' · ' + esc(TS.label) + '</div><h2 class="fx-title" style="margin-top:var(--s3)">' + (TS.extra ? "Zusatzrunde geschafft" : "Runde geschafft") + '</h2>' +
-    '<p class="lead" style="margin:var(--s3) auto 0">' + plural(ids.length, "Wort", "Wörter") + (fresh === ids.length ? ' – jedes 3× richtig aus dem Kopf. ' : fresh ? ' – neue 3×, Wiederholungen 1× richtig aus dem Kopf. ' : ' – jedes richtig aus dem Kopf. ') + mins + ' Min.</p>' +
-    '<div class="t-headline" style="margin-top:var(--s4)">' + (ids.length - firstWrong) + ' beim ersten Versuch richtig · ' + firstWrong + ' nachgelernt' + (up ? ' · ' + plural(up, "Wort", "Wörter") + ' eine Stufe höher' : '') + '</div></div>' +
-    '<div class="card tight" style="margin-top:var(--s6)"><h2>' + esc(name) + ' im Gedächtnis</h2>' + ladder + '<p class="t-sub" style="margin-top:var(--s3)">' + esc(nextTxt) + '</p></div>' +
-    (TS.test ? testReviewList() : schwer.length ? '<div class="card tight" style="margin-top:var(--s4)"><h2>Schau dir die nochmal an</h2>' + schwer.map(c => { const sd = Engine.vocabSides(c, "forward"); return '<div class="meter"><span class="mt-l" style="white-space:normal">' + esc(sd.prompt) + '</span><span class="mt-v" style="color:var(--text)">' + esc(sd.answer) + '</span></div>'; }).join("") + '</div>' : ''),
+    '<p class="lead" style="margin:var(--s3) auto 0">' + esc(nextTxt) + '</p></div>' +
+    '<div class="rs"><div><b>' + ids.length + '</b><span>' + (ids.length === 1 ? "Wort" : "Wörter") + (fresh ? ', ' + fresh + ' neu' : '') + '</span></div><div><b>' + (ids.length - firstWrong) + '</b><span>sofort richtig</span></div><div><b>' + (up || mins) + '</b><span>' + (up ? "eine Stufe höher" : "Min.") + '</span></div></div>' +
+    '<div class="card" style="margin-top:var(--s4)"><h2>' + esc(name) + '</h2>' + (vk ? '<p class="t-sub" style="margin:0 0 var(--s3)">' + (paket.n - paket.left) + ' von ' + paket.n + ' Wörtern gelernt' + (paket.left ? ', ' + paket.left + ' noch neu' : '') + '</p>' : '') + stageBar(pool) + '</div>' +
+    (TS.test ? testReviewList() : schwer.length ? '<div class="card tight" style="margin-top:var(--s4)"><h2>Schau dir die nochmal an</h2>' + wortListe(schwer, true) + '</div>' : ''),
     '<button class="btn" id="sm_close">Schließen</button><span class="grow"></span>' + (day.open && !(TS.planKey && planDone) ? '<button class="btn primary lg" id="sm_again">' + ICO.play + 'Nächste Runde</button>' : nextPlan ? '<button class="btn primary lg" id="sm_next">Weiter: ' + esc(nextPlan.title) + '</button>' : '<button class="btn primary lg" id="sm_done">Fertig</button>'));
   document.getElementById("sm_close").onclick = leaveTrainer;
   const nx = document.getElementById("sm_next"); if (nx) nx.onclick = () => { TS = null; UI = {}; tsSave(); startPlanItem(nextPlan); };
   const d = document.getElementById("sm_done"); if (d) d.onclick = leaveTrainer;
-  const a = document.getElementById("sm_again"); if (a) a.onclick = () => { const cfg = TS.cfg; TS = null; UI = {}; tsSave(); startTraining(Object.assign({}, cfg, { force: true })); };
+  bindWortliste(schwer); const a = document.getElementById("sm_again"); if (a) a.onclick = () => { const cfg = TS.cfg; TS = null; UI = {}; tsSave(); startTraining(Object.assign({}, cfg, { force: true })); };
 }
 function examReviewList() {
   const rows = TS.answers.filter(a => !a.retry).map(a => { const it = TS.items[a.index]; const q = it.kind === "exercise" ? it.exercise.question : it.kind === "vocab_match" ? "Zuordnung" : it.prompt || (cardById(it.vocab_id) || {}).begriff; return '<div class="meter"><span class="mt-l" style="white-space:normal">' + esc(String(q).slice(0, 140)) + '</span><span class="mt-v">' + (a.result == null ? "—" : Math.round(a.result * 100) + " %") + '</span></div>'; }).join("");
