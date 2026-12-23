@@ -1240,7 +1240,7 @@ a.ku-crash-card{display:flex;align-items:center;gap:14px;margin:12px 0;color:var
 .ku-tip{background:#F0FDF4;border-left:4px solid var(--green);border-radius:8px;padding:9px 12px;margin-top:10px;line-height:1.55;font-size:14.5px}
 .ku-pit{border-left:4px solid var(--red)}.ku-pit ul,.ku-paper ul,.ku-pitall{margin:0;padding-left:20px;line-height:1.7}
 .ku-done{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.ku-done label{display:flex;gap:8px;align-items:center;cursor:pointer}.ku-done input{width:20px;height:20px}
-.ku-side-c h3{margin:0 0 6px;font-size:16px}.ku-side-c .mode-card{box-shadow:none;border:0;padding:0;margin:10px 0;background:none}.ku-side-c .mode-h{flex-direction:column;align-items:stretch;gap:6px}.ku-side-c .seg{display:flex;width:100%}.ku-side-c .seg button{flex:1}
+.ku-side-c h3{margin:0 0 6px;font-size:16px}.ku-side-c .mode-card{box-shadow:none;border:0;padding:0;margin:10px 0;background:none}.ku-side-c .mode-h{flex-direction:column;align-items:stretch;gap:6px}.ku-side-c .seg{display:flex;flex:none;width:100%;max-width:none}.ku-side-c .seg button{flex:1}
 .ku-vid{display:flex;align-items:center;gap:8px;margin-top:8px}.ku-vid a{display:flex;gap:8px;align-items:center;flex:1;min-width:0;color:var(--text);text-decoration:none;font-size:13px;line-height:1.35}.ku-vid img{width:88px;height:50px;object-fit:cover;border-radius:6px;flex:none;background:var(--fill)}.ku-vid.seen a{opacity:.6}
 .ku-ck{margin:0 0 8px;padding-left:0;list-style:none;font-size:13px;line-height:1.45}.ku-ck li{margin-bottom:6px}
 .ku-lab{background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r-md);padding:12px;margin-top:8px}
@@ -1295,7 +1295,7 @@ a.ku-crash-card{display:flex;align-items:center;gap:14px;margin:12px 0;color:var
 /* =====================================================================
    LERN-COCKPIT · Core (Schulorganisation, gemeinsame Helfer)
    ===================================================================== */
-const APP_VERSION="52";   // bei jedem Update erhöhen – gleich wie CACHE in sw.js (Test prüft das), unten auf der Startseite sichtbar
+const APP_VERSION="53";   // bei jedem Update erhöhen – gleich wie CACHE in sw.js (Test prüft das), unten auf der Startseite sichtbar
 /* ---------- SUPABASE ---------- */
 const SB_URL="https://tafksekafwihvrwxxzdh.supabase.co";
 const SB_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRhZmtzZWthZndpaHZyd3h4emRoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgzNjYxNjAsImV4cCI6MjEwMzk0MjE2MH0.25GTHOHZikQAIKkk7SCtBLHyc3fX9KWMNC6RBFJ0dXQ";
@@ -1350,7 +1350,7 @@ const DAYS=["Sonntag","Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Sam
 const DAYSF=["Montag","Dienstag","Mittwoch","Donnerstag","Freitag"];
 const DSHORT=["So","Mo","Di","Mi","Do","Fr","Sa"];
 const INTERVALS=[1,2,4,7,14,30];
-/* Laufbahn (LuPO, Stand 15.09.2026): S=schriftlich, M=mündlich, LK=Leistungskurs, ZK=Zusatzkurs */
+/* Laufbahn (LuPO, Stand 22.12.2026): S=schriftlich, M=mündlich, LK=Leistungskurs, ZK=Zusatzkurs */
 const HALBJAHRE=[["EF.1","2026-09-02","2027-02-12"],["EF.2","2027-02-15","2027-07-16"],["Q1.1","2027-08-16","2028-01-31"],["Q1.2","2028-02-01","2028-07-10"],["Q2.1","2028-08-15","2029-01-31"],["Q2.2","2029-02-01","2029-05-15"]];
 const HJ_KEYS=HALBJAHRE.map(h=>h[0]);
 const LAUFBAHN={
@@ -1358,9 +1358,9 @@ const LAUFBAHN={
  "Englisch":{hj:{"EF.1":"S","EF.2":"S","Q1.1":"LK","Q1.2":"LK","Q2.1":"LK","Q2.2":"LK"},abi:1},
  "Französisch":{hj:{"EF.1":"S","EF.2":"S"}},
  "Kunst":{hj:{"EF.1":"M","EF.2":"M","Q1.1":"M","Q1.2":"M","Q2.1":"M","Q2.2":"M"}},
- "Erdkunde":{hj:{"EF.1":"S","EF.2":"M","Q1.1":"S","Q1.2":"S","Q2.1":"S","Q2.2":"S"},abi:3},
+ "Erdkunde":{hj:{"EF.1":"S","EF.2":"S","Q1.1":"S","Q1.2":"S","Q2.1":"S","Q2.2":"S"},abi:3},
  "Geschichte":{hj:{"Q2.1":"ZK","Q2.2":"ZK"}},
- "SoWi":{hj:{"EF.1":"M","EF.2":"S","Q1.1":"M","Q1.2":"M","Q2.1":"M","Q2.2":"M"}},
+ "SoWi":{hj:{"EF.1":"M","EF.2":"M","Q1.1":"M","Q1.2":"M","Q2.1":"M","Q2.2":"M"}},
  "Philosophie":{hj:{"EF.1":"M","EF.2":"M","Q1.1":"M","Q1.2":"M"}},
  "Mathe":{hj:{"EF.1":"S","EF.2":"S","Q1.1":"S","Q1.2":"S","Q2.1":"S","Q2.2":"M"},abi:4},
  "Chemie":{hj:{"EF.1":"M","EF.2":"S","Q1.1":"M","Q1.2":"M","Q2.1":"M","Q2.2":"M"}},
@@ -1805,7 +1805,7 @@ V.info=()=>{const t=todayISO();const up=STATE.termine.filter(x=>x.datum>=t),past
  else body=laufbahnCard();
  return seg+body;};
 function laufbahnCard(){const hj=currentHJ();const fs=Object.keys(LAUFBAHN);
- return '<div class="card"><h2>Laufbahn (LuPO) <span class="sm" style="text-transform:none;letter-spacing:0;font-weight:500">Stand 15.09.2026</span></h2><div style="overflow-x:auto"><div class="lb" style="min-width:560px"><div class="h" style="text-align:left">Fach</div>'+HJ_KEYS.map(h=>'<div class="h">'+h+'</div>').join("")+'<div class="h">Abi</div>'+fs.map(f=>'<div class="f"><span class="dot" style="background:'+fcol(f)+'"></span>'+esc(f)+'</div>'+HJ_KEYS.map(h=>{const b=belegung(f,h);return '<div class="c '+(b||"")+(h===hj&&b?" now":"")+'">'+(b||"")+'</div>';}).join("")+'<div class="c '+(LAUFBAHN[f].abi?"abi":"")+'">'+(LAUFBAHN[f].abi||"")+'</div>').join("")+'</div></div><div class="hint" style="margin-top:10px">S = schriftlich (Klausur) · M = mündlich · LK = Leistungskurs · ZK = Zusatzkurs. Abiturfächer: 1 Englisch (LK), 2 Sport (LK), 3 Erdkunde (schriftlich), 4 Mathe (mündlich). Hinweis aus LuPO: weniger als zwei Fremdsprachen durchgehend → naturwissenschaftlicher Schwerpunkt.</div></div>';}
+ return '<div class="card"><h2>Laufbahn (LuPO) <span class="sm" style="text-transform:none;letter-spacing:0;font-weight:500">Stand 22.12.2026</span></h2><div style="overflow-x:auto"><div class="lb" style="min-width:560px"><div class="h" style="text-align:left">Fach</div>'+HJ_KEYS.map(h=>'<div class="h">'+h+'</div>').join("")+'<div class="h">Abi</div>'+fs.map(f=>'<div class="f"><span class="dot" style="background:'+fcol(f)+'"></span>'+esc(f)+'</div>'+HJ_KEYS.map(h=>{const b=belegung(f,h);return '<div class="c '+(b||"")+(h===hj&&b?" now":"")+'">'+(b||"")+'</div>';}).join("")+'<div class="c '+(LAUFBAHN[f].abi?"abi":"")+'">'+(LAUFBAHN[f].abi||"")+'</div>').join("")+'</div></div><div class="hint" style="margin-top:10px">S = schriftlich (Klausur) · M = mündlich · LK = Leistungskurs · ZK = Zusatzkurs. Abiturfächer: 1 Englisch (LK), 2 Sport (LK), 3 Erdkunde (schriftlich), 4 Mathe (mündlich). Hinweis aus LuPO: weniger als zwei Fremdsprachen durchgehend → naturwissenschaftlicher Schwerpunkt.</div></div>';}
 function bindInfo(){document.querySelectorAll("[data-itab]").forEach(b=>b.onclick=()=>{INFO_TAB=b.dataset.itab;route();});
  const na=document.getElementById("news_all");if(na)na.onclick=async()=>{const un=unreadNews();un.forEach(n=>n.gelesen=true);route();for(const n of un){try{await sbPatch("neuigkeiten",n.id,{gelesen:true});}catch(e){}}toast("Alles als gelesen markiert");};
  const ta=document.getElementById("t_add");if(ta)ta.onclick=async()=>{const titel=val("t_titel"),datum=val("t_datum");if(!titel||!datum){toast("Titel und Datum fehlen",true);return;}try{const r=await sbInsert("termine",{titel,datum,uhrzeit:val("t_zeit")||null,art:val("t_art"),info:val("t_info")||null,quelle:"manuell"});STATE.termine.push({id:r.id,titel,datum,uhrzeit:r.uhrzeit||"",art:r.art,info:r.info||""});STATE.termine.sort((a,b)=>a.datum<b.datum?-1:1);toast("Termin gespeichert");route();}catch(e){toast("Speichern fehlgeschlagen",true);}};
