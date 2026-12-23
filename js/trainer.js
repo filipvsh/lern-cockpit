@@ -159,7 +159,7 @@ function buildSessionFromConfig(cfg) {
   } else if (cfg.mode === "mixed") {
     const subs = st ? [st] : exam ? subsOfExam(exam.id) : priorities().slice(0, 3).map(p => p.subtopic);
     const exItems = subs.flatMap(s => topicItemsFor(s, 3).filter(i => !i.template || i.exercise.type === "short_writing").slice(0, 2));
-    const cardPool = exam ? offene(examVocab(exam)) : pool;
+    const ew = exam ? examVocab(exam) : [], cardPool = exam ? (offene(ew).length ? offene(ew) : ew) : pool;
     const cards = Engine.buildVocabQueue(cardPool.length ? cardPool : pool, { now, limit: 11, mode: "review", allowAhead: true });
     items = Engine.buildMixedItems({ cards, pool: cardPool.length ? cardPool : pool, direction: dir, exerciseItems: exItems });
     label = "Gemischt" + (exam ? " · " + exam.fach : col ? " · " + col.name : "");
@@ -170,7 +170,7 @@ function buildSessionFromConfig(cfg) {
     const subs = t ? subsOfTopic(t.id) : ex ? subsOfExam(ex.id) : [];
     const prio = priorities().filter(p => subs.some(s => s.id === p.subtopic.id));
     items = Engine.buildExamItems({ priorities: prio, subtopics: subs, itemsFor: s => topicItemsFor(s, 4), count: +cfg.count || 6 });
-    if (ex) { const cards = STATE.vo.filter(v => linkedCollections(ex).some(c => c.id === v.collection_id)); const m = Engine.makeMatching(Engine.shuffle(cards).slice(0, 5), dir === "both" ? "forward" : dir); if (m) items.push(m); }
+    if (ex) { const cards = offene(examVocab(ex)); const m = Engine.makeMatching(Engine.shuffle(cards).slice(0, 5), dir === "both" ? "forward" : dir); if (m) items.push(m); }
     timeLimitS = (+cfg.minutes || 45) * 60; feedback = false; hints = false;
     label = (ex ? ex.fach + " · " : "") + (t ? t.title : ex ? klTitle(ex) : "Prüfung");
     scope = { exam_id: ex ? ex.id : null, topic_id: t ? t.id : null, subject: ex ? ex.fach : null };
@@ -208,6 +208,7 @@ function buildSessionFromConfig(cfg) {
     s.cfg = Object.assign({}, cfg, { force: undefined, extra: undefined });
     s.stageBefore = {}; Object.keys(round.prog).forEach(id => { const c = cardById(id); if (c) s.stageBefore[id] = Engine.stageOf(c).n; });
   }
+  s.abgehakt = [...new Set(items.filter(i => i.vocab_id != null).map(i => String(i.vocab_id)))].filter(id => { const c = cardById(id); return c && istFertig(c); });   // „Trotzdem üben“: die kommen dran
   s.masteryBefore = {}; items.forEach(i => { if (i.subtopic_id) s.masteryBefore[i.subtopic_id] = masteryOf(i.subtopic_id).score; });
   if (cfg.mode === "mock") { s.mockOwn = true; if (scope.exam_id != null) subsOfExam(scope.exam_id).forEach(st => { s.masteryBefore[st.id] = masteryOf(st.id).score; }); }
   s.planKey = cfg.planKey || null;
@@ -361,6 +362,14 @@ function stageHead(item) {
   }
   return '<div class="fx-ctx">' + esc(ctx) + '</div>' + (title ? '<h1 class="fx-title">' + esc(title) + '</h1>' : '') + prog;
 }
+/** Wort seit dem Start der Runde abgehakt (im Fenster, in der Liste, am anderen Gerät) oder gelöscht: kommt nicht mehr dran */
+function entfallen(item) {
+  if (!TS.feedback || item.vocab_id == null || !STATE.vo.length) return false;
+  const id = String(item.vocab_id), card = cardById(id);
+  if (!card) { if (TS.prog) delete TS.prog[id]; TS.items = TS.items.filter((x, i) => i <= TS.index || String(x.vocab_id) !== id); return true; }
+  if (!istFertig(card) || (TS.abgehakt || []).includes(id)) return false;
+  if (TS.round) Engine.roundAfter(TS, item, "known"); return true;
+}
 function renderSessionStage() {
   if (!document.getElementById("fxStage") || !TS) return;
   sessTick();
@@ -370,6 +379,7 @@ function renderSessionStage() {
   if (TS.status === "completed" || TS.status === "abandoned") return renderSummary();
   if (TS.mode === "free") return renderFree();
   const item = Engine.current(TS); if (!item) { tsFinish("completed"); return; }
+  if (entfallen(item)) { nextItem(); return; }
   if (item.kind === "vocab" || item.kind === "vocab_study") return renderVocab(item);
   if (item.kind === "mock_own") return renderMockOwn(item);
   if (item.kind === "vocab_mc") return renderChoice(item, item.prompt, item.options, item.correct_index, "Welche Übersetzung stimmt?");
@@ -739,11 +749,11 @@ function renderRoundSummary(sum, mins) {
   const ids = Object.keys(TS.prog || {}); const cards = ids.map(cardById).filter(Boolean);
   const up = cards.filter(c => Engine.stageOf(c).n > (TS.stageBefore[c.id] || 0)).length;
   const fresh = ids.filter(id => TS.prog[id].fresh).length;
-  const firstWrong = ids.filter(id => TS.prog[id].wrong > 0).length;
+  const weg = ids.filter(id => TS.prog[id].known).length, sofort = ids.filter(id => !TS.prog[id].known && !TS.prog[id].wrong).length;
   const k = TS.test ? klById(TS.scope.exam_id) : null; const col = TS.scope.collection_id ? colById(TS.scope.collection_id) : null;
   const cfg0 = TS.cfg || {}, vk = cfg0.exam_vocab != null ? klById(cfg0.exam_vocab) : null;
-  const pool = k ? testCards(k) : col ? cardsOf(col.id) : vk ? examVocab(vk) : cfg0.group ? groupPool(cfg0.group) : cfg0.lang ? langPool(cfg0.lang, cfg0.rest) : cfg0.plan ? planCards() : activeCards();
-  const name = k ? vtName(k) : col ? col.name : vk ? "Wörter für die " + vk.fach + "-Klausur" : cfg0.lang ? langName(cfg0.lang) : "Alle Vokabeln";
+  const pool = k ? testCards(k) : cfg0.ids ? cfg0.ids.map(cardById).filter(Boolean) : col ? cardsOf(col.id) : vk ? examVocab(vk) : cfg0.group ? groupPool(cfg0.group) : cfg0.lang ? langPool(cfg0.lang, cfg0.rest) : cfg0.plan ? planCards() : activeCards();
+  const name = k ? vtName(k) : col ? col.name + (cfg0.ids ? " · Auswahl" : "") : vk ? "Wörter für die " + vk.fach + "-Klausur" : cfg0.lang ? langName(cfg0.lang) : "Alle Vokabeln";
   const paket = k ? null : vk ? examPaket(vk) : vocabPaket(offene(pool)), day = k ? { open: testQueueOf(k).length, tomorrow: 0 } : Object.assign(dayStatus(offene(pool)), vk || paket.gestaut ? { open: paket.rest } : null);
   const nextPlan = todayPlan().items.find(i => !i.done && i.key !== TS.planKey);
   const planDone = !!TS.planKey && (todayPlan().items.find(i => i.key === TS.planKey) || { done: true }).done;   // Schritt aus dem Tagesplan geschafft → weiter im Plan
@@ -754,7 +764,7 @@ function renderRoundSummary(sum, mins) {
     : "Fertig für heute. " + (day.tomorrow ? "Morgen " + (day.tomorrow === 1 ? "kommt 1 Wort" : "kommen " + day.tomorrow + " Wörter") + " wieder dran." : day.nextAt ? "Die nächste Wiederholung ist am " + new Date(day.nextAt).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" }) + "." : "");
   setStage('<div class="fx-done"><div class="done-mark">' + ICO.check + '</div><div class="eyebrow">' + esc(modeName()) + ' · ' + esc(TS.label) + '</div><h2 class="fx-title" style="margin-top:var(--s3)">' + (TS.extra ? "Zusatzrunde geschafft" : "Runde geschafft") + '</h2>' +
     '<p class="lead" style="margin:var(--s3) auto 0">' + esc(nextTxt) + '</p></div>' +
-    '<div class="rs"><div><b>' + ids.length + '</b><span>' + (ids.length === 1 ? "Wort" : "Wörter") + (fresh ? ', ' + fresh + ' neu' : '') + '</span></div><div><b>' + (ids.length - firstWrong) + '</b><span>sofort richtig</span></div><div><b>' + (up || mins) + '</b><span>' + (up ? "eine Stufe höher" : "Min.") + '</span></div></div>' +
+    '<div class="rs"><div><b>' + ids.length + '</b><span>' + (ids.length === 1 ? "Wort" : "Wörter") + (fresh ? ', ' + fresh + ' neu' : '') + (weg ? ', ' + weg + ' abgehakt' : '') + '</span></div><div><b>' + sofort + '</b><span>sofort richtig</span></div><div><b>' + (up || mins) + '</b><span>' + (up ? "eine Stufe höher" : "Min.") + '</span></div></div>' +
     '<div class="card" style="margin-top:var(--s4)"><h2>' + esc(name) + '</h2>' + (vk ? '<p class="t-sub" style="margin:0 0 var(--s3)">' + (paket.n - paket.left) + ' von ' + paket.n + ' Wörtern gelernt' + (paket.left ? ', ' + paket.left + ' noch neu' : '') + '</p>' : '') + stageBar(pool) + '</div>' +
     (TS.test ? testReviewList() : schwer.length ? '<div class="card tight" style="margin-top:var(--s4)"><h2>Schau dir die nochmal an</h2>' + wortListe(schwer, true) + '</div>' : ''),
     '<button class="btn" id="sm_close">Schließen</button><span class="grow"></span>' + (day.open && !(TS.planKey && planDone) ? '<button class="btn primary lg" id="sm_again">' + ICO.play + 'Nächste Runde</button>' : nextPlan ? '<button class="btn primary lg" id="sm_next">Weiter: ' + esc(nextPlan.title) + '</button>' : '<button class="btn primary lg" id="sm_done">Fertig</button>'));

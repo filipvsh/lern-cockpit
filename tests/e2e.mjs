@@ -1907,6 +1907,36 @@ await scenario("In der Runde: Wort ändern, Getipptes bleibt, Akzent antippen, a
   await page.evaluate(c => { TS = null; startTraining({ mode: "exam", collection_id: c, direction: "reverse" }); }, col); await page.waitForTimeout(400); assert.ok(!(await page.$("#kk_edit")), "Prüfungsmodus ohne Hilfen"); await ctx.close();
 });
 
+await scenario("Abgehaktes bleibt weg: laufende Runde, Spiele, Gemischt, Tagesplan, Auswahl, Fortschritt, Escape, gelöschtes Wort", async () => {
+  const b = new MockBackend(); b.db.vokabeln.push(...V1(9)); const { ctx, page } = await open(b, { viewport: { width: 390, height: 844 } }); await login(page); await page.waitForFunction(() => !SYNCING && STATE.syncedAt);
+  const col = b.db.vocab_collections.find(c => c.name === "Leçon 1").id, offenZu = () => page.evaluate(() => sammlungFertigSetzen(STATE.vo.find(v => +v.id === 700).collection_id, false));
+  const reif = () => page.evaluate(c => { cardsOf(c).forEach(v => Object.assign(v, { reps: 2, interval_days: 2, next_review_at: "2026-01-01T00:00:00.000Z" })); bump(); }, col), start = cfg => page.evaluate(c => { TS = null; startTraining(Object.assign({ direction: "reverse", force: true }, c)); }, Object.assign({ mode: "vocab", collection_id: col }, cfg));
+  const dran = () => page.evaluate(() => { const i = TS && TS.status === "active" && Engine.current(TS); return i ? String(i.vocab_id) : null; });
+  // Laufende Runde: im Fenster abgehakt, danach Escape → nächstes Wort, das alte kommt nicht wieder
+  await reif(); await start(); await page.waitForSelector("#va"); const w = await dran(); await page.click("#kk_edit"); await page.click("#e_known"); await page.keyboard.press("Escape"); await page.waitForFunction(id => String(Engine.current(TS).vocab_id) !== id, w);
+  // Pause, zwei Wörter in der Liste abgehakt, eins gelöscht, weiter
+  const rest = await page.evaluate(() => TS.items.slice(TS.index + 1).map(i => String(i.vocab_id))); await go(page, "#/vokabeln/" + col); await page.click('[data-fertig="' + rest[0] + '"]'); await page.click('[data-fertig="' + rest[1] + '"]');
+  await page.evaluate(id => dbDelete("vokabeln", cardById(id).id), rest[2]); await go(page, "#/trainer/session"); await page.waitForSelector("#fxStage"); if (await page.$("#ts_resume")) await page.click("#ts_resume"); await page.waitForSelector("#va"); await playRoundUI(page); await page.waitForSelector(".done-mark");
+  const gefragt = await page.evaluate(() => TS.answers.filter(a => a.verdict).map(a => String(TS.items[a.index].vocab_id))); for (const id of [w, ...rest.slice(0, 3)]) assert.ok(!gefragt.includes(id), id + " nicht mehr gefragt"); assert.equal(new Set(gefragt).size, 5);
+  const ende = await page.textContent(".rs"); assert.match(ende, /8Wörter, 3 abgehakt/); assert.match(ende, /5sofort richtig/);
+  // Alles abgehakt und trotzdem gestartet: dann kommen die Wörter auch
+  await page.evaluate(c => sammlungFertigSetzen(c, true), col); await start({ extra: true }); await page.waitForSelector("#va"); assert.ok(await dran(), "Trotzdem üben geht"); await page.evaluate(() => { TS = null; tsSave(); });
+  // Spiele, Lektion, Fortschritt
+  assert.equal(await page.evaluate(c => gameCards(c).length, col), 0); await go(page, "#/spiele"); assert.ok(!(await page.$('#gm_col option[value="' + col + '"]')), "nicht in der Spielauswahl");
+  await go(page, "#/fortschritt"); await page.waitForSelector(".kpis"); const f = await page.evaluate(() => ({ t: document.getElementById("view").textContent, neu: activeCards().filter(Engine.isNew).length, breite: [...document.querySelectorAll(".stackbar i")].reduce((a, i) => a + parseFloat(i.style.width), 0) }));
+  assert.match(f.t, new RegExp(f.neu + " noch neu · 8 abgehakt")); assert.ok(Math.abs(f.breite - 100) < 0.5, "Balken ohne Lücke: " + f.breite);
+  // Gemischt zur Klausur: nur ihre Wörter, auch wenn alle abgehakt sind. Nie gelernt, aber abgehakt = bereit
+  const k = await page.evaluate(c => { const k = upcomingKL().find(x => !isVocabTest(x)); k.vokabel_lektionen = [colById(c).name]; bump(); return k.id; }, col); await start({ mode: "mixed", collection_id: undefined, exam_id: k });
+  assert.deepEqual(await page.evaluate(c => TS.items.filter(i => i.vocab_id != null && cardById(i.vocab_id).collection_id !== c).length, col), 0, "keine Wörter aus anderen Fächern");
+  assert.ok(await page.evaluate(c => { TS = null; tsSave(); cardsOf(c).forEach(v => Object.assign(v, { reps: 0, next_review_at: null, last_reviewed_at: null, status: "new" })); bump(); return collectionMastery(c) > 0.5; }, col), "abgehakt zählt für die Bereitschaft");
+  // Tagesplan: Zahl sinkt mit einzelnen Haken, die Reihenfolge bleibt
+  await offenZu(); await reif(); await page.evaluate(() => { upcomingKL().forEach(k => { k.vokabel_lektionen = []; }); bump(); }); const plan = () => page.evaluate(() => { const p = todayPlan(); return { titel: (p.items.find(i => i.kind === "vocab") || {}).title, folge: p.items.map(i => i.key) }; }), p1 = await plan();
+  await page.evaluate(c => fertigSetzen(cardsOf(c).slice(0, 5), true), col); const p2 = await plan(); assert.equal(parseInt(p1.titel) - parseInt(p2.titel), 5, p1.titel + " → " + p2.titel); assert.deepEqual(p2.folge, p1.folge);
+  // Auswahl aus dem Schnell-Check: Die Zusammenfassung zählt nur diese Wörter
+  await offenZu(); const ids = await page.evaluate(c => cardsOf(c).slice(0, 2).map(v => String(v.id)), col); await start({ collection_id: undefined, ids, ref_col: col }); await page.waitForSelector("#va"); await playRoundUI(page); await page.waitForSelector(".done-mark"); assert.ok(!/noch etwas offen/.test(await page.textContent("#fxStage")), "Auswahl ist fertig"); assert.equal(await page.$("#sm_again"), null);
+  await ctx.close();
+});
+
 await scenario("Vokabeln: Hat sich viel angesammelt, gibt es jeden Tag ein Paket mit 20 Wörtern", async () => {
   const b = new MockBackend(); for (let i = 0; i < 60; i++) b.db.vokabeln.push({ id: 500 + i, begriff: "le mot " + i, bedeutung: "das Wort " + i, sprache: "Unité 1", level: 2, next: "2026-01-01" });
   b.db.vokabeln.slice(-60).forEach(v => { v.interval_days = 2; v.reps = 2; v.next_review_at = "2026-01-01T00:00:00.000Z"; });

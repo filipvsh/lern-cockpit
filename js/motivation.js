@@ -65,7 +65,7 @@ function sessionXP(ts) {
 
 /** Bereich für die schnelle Lektion: Wörter der nächsten Klausur, sonst alle */
 function quickScope() {
-  const k = upcomingKL().filter(x => !isVocabTest(x)).find(x => linkedCollections(x).flatMap(c => cardsOf(c.id)).length >= 4);
+  const k = upcomingKL().filter(x => !isVocabTest(x)).find(x => offene(examVocab(x)).length >= 4);
   return k ? "exam:" + k.id : "";
 }
 

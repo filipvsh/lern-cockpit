@@ -42,7 +42,8 @@ function scopeCards(sc) {
   if (isExamScope(sc)) { const k = klById(String(sc).slice(5)); return k ? linkedCollections(k).flatMap(c => cardsOf(c.id)) : []; }
   return sc ? cardsOf(sc) : activeCards();
 }
-const gameCards = colId => scopeCards(colId).filter(v => v.begriff && v.bedeutung);
+/** Nur was noch nicht abgehakt ist */
+const gameCards = colId => offene(scopeCards(colId)).filter(v => v.begriff && v.bedeutung);
 /** Französische Nomen mit le/la/un/une (l' und des verraten das Geschlecht nicht) */
 function articleCards(sc) {
   return gameCards(sc).filter(c => cardLangOf(c) === "fr").map(c => { const m = shortAns(c.begriff).match(/^(le|la|un|une)\s+(.+)$/i); return m ? { card: c, art: m[1].toLowerCase(), noun: m[2] } : null; }).filter(Boolean);

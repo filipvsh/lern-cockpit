@@ -233,7 +233,7 @@ function packModal(k) {
 /** Vokabeln: bei einer Sprache direkt los, sonst kurz wählen */
 function vocabPicker() {
   const html = vocabLauncher();
-  const langs = [...new Set(activeCols().map(c => c.source_language))].filter(l => l && l !== "de");
+  const langs = vlSprachen();
   if (langs.length === 1 && !Object.keys(GROUPS).some(g => groupPool(g).length)) { startTraining({ mode: "vocab", lang: langs[0], direction: vlDir() }); return; }
   if (!html) { location.hash = "#/vokabeln"; return; }
   openModal("Vokabeln lernen", html.replace('class="card vl-card"', 'class="vl-card in-modal"'), '<a class="btn" href="#/vokabeln" onclick="closeModal()">Alle Sammlungen</a>', () => bindVocabLauncher());

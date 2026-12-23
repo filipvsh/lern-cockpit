@@ -204,7 +204,7 @@ function recentMistakes(subId, n) {
 }
 /** Vokabel-Lernstand einer Sammlung – nur wenn schon abgefragt (sonst null) */
 function collectionMastery(colId) {
-  const cards = cardsOf(colId); if (!cards.length || !cards.some(c => !Engine.isNew(c))) return null;
+  const cards = cardsOf(colId); if (!cards.some(c => istFertig(c) || !Engine.isNew(c))) return null;
   return Engine.vocabStats(cards.map(alsGelernt), Date.now()).mastery;
 }
 function linkedCollections(k) {
@@ -315,6 +315,9 @@ async function setArchived(colId, on) {
 const troubleCards = () => activeCards().filter(Engine.isTrouble);
 const troubleExercises = () => ES.exercises.filter(e => { const r = lastExerciseResult(e.id); return r != null && r < 0.5; });
 const budgetMinutes = () => (ES.profile && ES.profile.daily_minutes) || 30;
+const zahlFertig = () => memo("zahlFertig", () => STATE.vo.filter(istFertig).length);
+const planNeu = () => Math.min(newLeftToday(), planCards().filter(Engine.isNew).length);
+const planFaellig = () => { const cols = new Set(planCards().map(v => v.collection_id)); return vocabDue().filter(x => cols.has(x.id)); };
 /** Tagesplan: einmal pro Tag berechnet und gespeichert, damit er sich nicht unter der Hand umsortiert */
 function todayPlan(forceNew) {
   const key = "lc_plan_" + todayISO();
@@ -322,9 +325,8 @@ function todayPlan(forceNew) {
   // neu berechnen, sobald neue Themen/Prüfungen/Sammlungen dazukommen (z. B. nach dem Themen-Assistenten) oder eine Sammlung abgehakt wird
   const sig = ES.subtopics.length + ":" + upcomingKL().length + ":" + ES.collections.length + ":" + Object.keys(vokFertig().s).map(x => x.slice(0, 8)).sort().join();
   if (!plan || plan.v !== 5 || plan.sig !== sig) {
-    const cards = planCards(), cols = new Set(cards.map(v => v.collection_id)), fresh = Math.min(newLeftToday(), cards.filter(Engine.isNew).length);
-    const p = Engine.dailyPlan({ budgetMin: budgetMinutes(), vocabDue: vocabDue().filter(x => cols.has(x.id)), vocabNew: fresh, priorities: priorities(), troubleCount: troubleCards().length + troubleExercises().length });
-    plan = { v: 5, sig, budget: p.budget, items: p.items.map(i => ({ key: i.key, kind: i.kind, minutes: i.minutes, title: i.title, sub: i.sub, reasons: i.reasons, subtopic_id: i.ref ? i.ref.subtopic.id : null })) };
+    const p = Engine.dailyPlan({ budgetMin: budgetMinutes(), vocabDue: planFaellig(), vocabNew: planNeu(), priorities: priorities(), troubleCount: troubleCards().length + troubleExercises().length });
+    plan = { v: 5, sig, fertig: zahlFertig(), budget: p.budget, items: p.items.map(i => ({ key: i.key, kind: i.kind, minutes: i.minutes, title: i.title, sub: i.sub, reasons: i.reasons, subtopic_id: i.ref ? i.ref.subtopic.id : null })) };
     lsSet(key, plan);
   }
   // Auftrag für heute: was in den nächsten 3 Tagen geschrieben wird → Themen festlegen → Vokabeltests → übrige Klausuren → Rest.
@@ -353,6 +355,7 @@ function todayPlan(forceNew) {
       // erledigt = nichts mehr fällig und Tageskontingent neuer Wörter genutzt, bei einem Berg: das Tagespaket geschafft
       const p = vocabPaket(planCards()); i.done = p.done;
       if (p.gestaut) { i.title = p.rest ? plural(p.rest, "fällige Vokabel", "fällige Vokabeln") : VOK_PAKET + " Vokabeln wiederholt"; i.sub = "Dein Paket für heute, danach ist Schluss"; i.minutes = Math.max(4, Math.ceil(VOK_PAKET * 0.4)); i.paket = p.rest; }
+      else if (!i.done && plan.fertig !== zahlFertig()) { const n = Engine.dailyPlan({ vocabDue: planFaellig(), vocabNew: planNeu() }).items[0]; if (n) Object.assign(i, { title: n.title, sub: n.sub, minutes: n.minutes }); }   // seitdem einzelne Wörter abgehakt
       if (i.done) i.doneMin = Math.max(i.doneMin, i.minutes);
     } else i.done = i.doneMin >= i.minutes * 0.8;
   });

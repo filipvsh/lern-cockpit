@@ -1827,7 +1827,7 @@ document.addEventListener("click",async e=>{const t=e.target.closest("[data-done
  if(t.dataset.delvo!=null){const id=t.dataset.delvo;if(!confirm("Karte löschen?"))return;STATE.vo=STATE.vo.filter(x=>x.id!==id);route();try{await sbDelete("vokabeln",id)}catch(err){}return;}
  if(t.dataset.lesson!=null){const [d,s]=t.dataset.lesson.split(":").map(Number);lessonModal(d,s,t.dataset.iso||(ROUTE.name==="dashboard"?todayISO():null));return;}
  if(t.dataset.free!=null){const [d,s]=t.dataset.free.split(":").map(Number);freeModal(d,s,t.dataset.iso||(ROUTE.name==="dashboard"?todayISO():null));return;}});
-document.addEventListener("keydown",e=>{if(e.key==="Escape")closeModal();});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){const x=document.getElementById("mclose");if(x)x.click();else closeModal();}});
 
 /* ---------- BENACHRICHTIGUNGEN ---------- */
 let SWREG=null;

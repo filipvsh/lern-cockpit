@@ -223,6 +223,7 @@ function kmLinkModal(k) {
 /* ---------- Spiele: nur mit den Wörtern dieser Klausur ---------- */
 function kmSpiele(k) {
   const sc = "exam:" + k.id; const fr = hasFrench(sc);
+  if (!gameCards(sc).length && examVocab(k).length) return '<div class="card">' + emptyState("check", "Alle Wörter abgehakt", "Zum Spielen brauchst du offene Wörter. Unter „Vokabeln“ kannst du welche wieder öffnen.") + '</div>';
   if (!gameCards(sc).length) return '<div class="card">' + emptyState("vokabeln", "Noch keine Wörter", "Verknüpfe zuerst die Vokabeln dieser Klausur.", '<button class="btn primary sm" id="km_link">Sammlungen wählen</button>') + '</div>';
   const keys = Object.keys(GAMES).filter(g => fr || (!GAMES[g].fr && g !== "artikel"));
   const order = fr ? ["verben", "artikel", "pronomen", "hoeren", "blitz", "memory", "salat"] : keys;
