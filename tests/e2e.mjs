@@ -1,5 +1,6 @@
 // Ende-zu-Ende-Tests im echten Browser (Chromium) gegen ein In-Memory-Supabase.
 // Ausführen: node tests/e2e.mjs   ·   Screenshots: SHOTS=/pfad node tests/e2e.mjs
+// Aufgeteilt (z. B. drei Gruppen gleichzeitig): GRUPPE=1/3 node tests/e2e.mjs
 import { MockBackend, seed, iso } from "./mock-backend.mjs";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
@@ -11,6 +12,7 @@ const { chromium } = pw.default || pw;
 const APP = "file://" + fileURLToPath(new URL("../index.html", import.meta.url));
 const SHOTS = process.env.SHOTS || ""; if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const only = process.argv[2] || "";
+const [gruppe, gruppen] = (process.env.GRUPPE || "1/1").split("/").map(Number); let laufend = 0;
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || "/opt/pw-browsers/chromium" });
 let passed = 0, failed = 0;
@@ -56,6 +58,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: SH
 const go = async (page, hash) => { await page.evaluate(h => { location.hash = h; }, hash); await page.waitForTimeout(250); };
 async function scenario(name, fn) {
   if (only && !name.toLowerCase().includes(only.toLowerCase())) return;
+  if (laufend++ % gruppen !== gruppe - 1) return;
   const before = errors.length;
   try { await fn(); if (errors.length > before) throw new Error(errors.slice(before).join("\n")); passed++; console.log("  ✓ " + name); }
   catch (e) { failed++; console.log("  ✗ " + name + "\n    " + String(e.stack || e).split("\n").slice(0, 4).join("\n    ")); }
