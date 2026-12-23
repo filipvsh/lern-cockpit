@@ -92,4 +92,4 @@
 .vc .term,.vc-a,.fx-card .term,.study-ans{-webkit-hyphens:auto;hyphens:auto}
 /* Meldungen im Trainer über der Fußleiste, nicht auf dem Weiter-Knopf */
 body:has(.fx-actions) .toast{bottom:calc(96px + env(safe-area-inset-bottom));margin-left:0}
-@media(max-width:560px){.ph:has(.vmenu){flex-wrap:nowrap;align-items:flex-start}.ph:has(.vmenu) .ph-actions{flex:none}.archive summary .t-sub{flex-basis:100%}}
+@media(max-width:560px){.ph:has(.ph-actions>.vmenu:only-child){flex-wrap:nowrap;align-items:flex-start}.ph:has(.ph-actions>.vmenu:only-child) .ph-actions{flex:none}.archive summary .t-sub{flex-basis:100%}}
