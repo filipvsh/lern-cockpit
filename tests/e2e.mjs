@@ -1933,7 +1933,7 @@ await scenario("Abhaken ist überall umkehrbar; Schnell-Check geht weiter; leere
 
 await scenario("Abgehaktes bleibt weg: laufende Runde, Spiele, Gemischt, Tagesplan, Auswahl, Fortschritt, Escape, gelöschtes Wort", async () => {
   const b = new MockBackend(); b.db.vokabeln.push(...V1(9)); const { ctx, page } = await open(b, { viewport: { width: 390, height: 844 } }); await login(page); await page.waitForFunction(() => !SYNCING && STATE.syncedAt);
-  const col = b.db.vocab_collections.find(c => c.name === "Leçon 1").id, offenZu = () => page.evaluate(() => sammlungFertigSetzen(STATE.vo.find(v => +v.id === 700).collection_id, false));
+  const col = b.db.vocab_collections.find(c => c.name === "Leçon 1").id, offenZu = () => page.evaluate(c => sammlungFertigSetzen(c, false), col);
   const reif = () => page.evaluate(c => { cardsOf(c).forEach(v => Object.assign(v, { reps: 2, interval_days: 2, next_review_at: "2026-01-01T00:00:00.000Z" })); bump(); }, col), start = cfg => page.evaluate(c => { TS = null; startTraining(Object.assign({ direction: "reverse", force: true }, c)); }, Object.assign({ mode: "vocab", collection_id: col }, cfg));
   const dran = () => page.evaluate(() => { const i = TS && TS.status === "active" && Engine.current(TS); return i ? String(i.vocab_id) : null; });
   // Laufende Runde: im Fenster abgehakt, danach Escape → nächstes Wort, das alte kommt nicht wieder

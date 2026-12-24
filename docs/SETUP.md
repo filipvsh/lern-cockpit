@@ -19,7 +19,7 @@ bestehenden Tabellen vorerst offen, damit deine Routinen weiterlaufen.
 Alle Dateien deployen, nicht nur `index.html`:
 
 ```
-index.html  sw.js  manifest.webmanifest  icon-192.png  icon-512.png  js/
+index.html  sw.js  manifest.webmanifest  icon-192.png  icon-512.png  icon-maskable-512.png  apple-touch-icon.png  favicon-64.png  css/  js/
 ```
 
 ## 3. Konto anlegen

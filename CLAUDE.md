@@ -82,6 +82,7 @@ termKey(), examKeys, blitzKeys, testsKey, crSheet …). Klausur-Kacheln, Empfehl
 ## Technik
 
 - Neue js-Datei: in `index.html` (Reihenfolge beachten) **und** in `sw.js` SHELL eintragen.
+- App-Icon (Doktorhut, von Filip ausgesucht am 24.12.2026): `tools/icon-bauen.mjs` zeichnet alle Größen. iPhone und iPad tauschen das Icon auf dem Homescreen nicht von selbst aus, dafür muss die App neu hinzugefügt werden.
 - `APP_VERSION` in index.html == `CACHE="lc-vN"` in sw.js (Test prüft das) – bei jedem Update erhöhen.
   `sw.js` holt Dateien immer mit Rückfrage beim Server (`cache: "no-store"`/`"no-cache"`). Nicht entfernen: GitHub Pages lässt den Browser sonst 10 Minuten lang alte js-Dateien zur neuen Seite mischen.
 - Neue Route: `V.<name>` + Bind-Funktion in der `bindPage`-Map in app.js, ggf. `OWN_HEADER`.

@@ -495,6 +495,13 @@ test("sw.js: Jede Datei der Liste gibt es, und jede Datei aus index.html steht i
   liste.forEach(f => assert.ok(f === "./" || fs.existsSync(da(f)), f + " fehlt")); assert.equal(new Set(liste).size, liste.length, "nichts doppelt");
   [...html.matchAll(/(?:src|href)="((?:js|css)\/[^"]+)"/g)].forEach(m => assert.ok(liste.includes("./" + m[1]), m[1] + " fehlt in SHELL"));
 });
+test("Icons: Jedes Icon aus index.html, Manifest und Mitteilungen gibt es, in der angegebenen Größe und offline", () => {
+  const fs = require("fs"), path = require("path"), da = f => path.join(__dirname, "..", f), lies = f => fs.readFileSync(da(f), "utf8"), html = lies("index.html"), sw = lies("sw.js"), liste = JSON.parse(/const SHELL=(\[.*?\])/.exec(sw)[1]);
+  const icons = [...html.matchAll(/<link rel="(?:icon|apple-touch-icon)"[^>]*sizes="(\d+)x\d+"[^>]*href="([^"]+)"/g)].map(m => [m[2], +m[1]]).concat(JSON.parse(lies("manifest.webmanifest")).icons.map(i => [i.src, parseInt(i.sizes, 10)]));
+  assert.equal(icons.length, 5); [...(html + sw).matchAll(/(?:icon|badge):"([^"]+\.png)"/g)].forEach(m => icons.push([m[1], 192]));
+  icons.forEach(([f, px]) => { const b = fs.readFileSync(da(f)); assert.equal(b.toString("latin1", 1, 4), "PNG", f); assert.deepEqual([b.readUInt32BE(16), b.readUInt32BE(20)], [px, px], f); assert.ok(liste.includes("./" + f), f + " fehlt in SHELL"); });
+  assert.equal(fs.readFileSync(da("apple-touch-icon.png"))[25], 2, "ohne Durchsichtigkeit, sonst zeigt das iPhone schwarze Ecken");
+});
 test("Version in index.html passt zum Cache-Namen in sw.js", () => {
   const fs = require("fs"), path = require("path");
   const v = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8").match(/const APP_VERSION="(\d+)"/)[1];
